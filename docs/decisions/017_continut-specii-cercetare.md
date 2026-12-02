@@ -17,7 +17,7 @@ Test comparativ pe Cais (Claude Code vs Claude.ai): Claude Code mai profund tehn
 Claude.ai face tot; varianta mixta; tab separat pentru spalier vs vas.
 
 ## Consecinte
-Calitatea I–Z ramane de verificat (ROADMAP CONT-1).
+Calitatea I–Z ramane de verificat (ROADMAP CONT-1). Definitiile si sabloanele per sectiune (A–M) erau in `content/Plan_Cercetare_Specii.md`, sters 2026-12-02 (itemii deschisi → ROADMAP CONT-1..3); textul ramane in istoricul git (tag `pre-restructurare-2026-12`). Convertorul MD → HTML: `scripts/md_to_html.py` (iesire in `scripts/html_output/`, ignorat de git; lista de specii din script are doar primele 6 — se extinde la nevoie).
 
 ## Sursa
 `PLAN_DECISIONS.md` (Decizia initiala cercetare, Cercetare directa, C1/C2, Afin); memorii `feedback_cercetare.md`, `reference_gemini_documentatie.md`; `CLAUDE.md` „Continut per specie”

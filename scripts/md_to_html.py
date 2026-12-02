@@ -198,7 +198,7 @@ def process_file(md_path, tab_id):
 
 if __name__ == '__main__':
     content_dir = os.path.join(os.path.dirname(__file__), '..', 'content')
-    output_dir = os.path.join(os.path.dirname(__file__), '..', 'tools', 'html_output')
+    output_dir = os.path.join(os.path.dirname(__file__), 'html_output')
     os.makedirs(output_dir, exist_ok=True)
 
     species = {

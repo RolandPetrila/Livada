@@ -13,13 +13,11 @@ Thumbs.db
 *.gif
 *.bmp
 *.docx
-Livada_Mea_Dashboard.html
 .claude/
-tools/html_output/
+scripts/html_output/
 
 .env*.local
 *.env
-CheckPoint/
 
 # Fisiere sensibile — API keys, backup-uri
 api/API_KEYS.md
@@ -28,14 +26,9 @@ livada-backup-*.json
 # Claude Code outputs + Playwright MCP data
 .claude-outputs/
 .playwright-mcp/
-.ruff_cache/
 
 # Gemini Documentatie — folder local exclusiv, NICIODATA in git
 Gemini_Documentatie/
-
-# Gemini Research — DRAFT files (nu sunt documentatie finala, fisiere mari)
-content/Gemini_Research/Gemini_*_IZ.md
-content/Gemini_Research/Gemini_*_IM.md
 
 # Exceptii — iconite PWA raman tracked
 !public/icon-192.png
