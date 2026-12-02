@@ -8,7 +8,7 @@ meta:
 
 current_event:
   data: "2026-12-03"
-  rezumat: "Toate P1 din auditul 2026-12 livrate: AU-6-4, AU-10-1, AU-11-1 (253aa27); AU-6-3 + AU-9-4 (a61cc9e); AU-3-1 I–Y la cerere + offline (cbd0cd5, ADR 024); AU-3-2 A–H regenerate din MD la 11 specii (md_to_html.py --ah). 424 teste."
+  rezumat: "Toate P1 din auditul 2026-12 livrate: AU-6-4, AU-10-1, AU-11-1 (253aa27); AU-6-3 + AU-9-4 (a61cc9e); AU-3-1 I–Y la cerere + offline (cbd0cd5, ADR 024); AU-3-2 A–H regenerate din MD la 11 specii (693cbf2, md_to_html.py --ah). 424 teste."
   urmeaza: "P1 ramas: V4-E3 (calendar saptamanal + zi). Apoi P2 din docs/ROADMAP.md; AU-3-5 (Zmeur Galben: care text e sursa). De confirmat de Roland pe telefon: restaurare dintr-un backup vechi; dictarea 🎤; I–Y + mod avion; A–H noi la Migdal/Par/Mar."
   reluare: "docs/CHANGELOG.md (randurile 2026-12-03) + ISSUES.md jurnal #15 + docs/decisions/024"
 
