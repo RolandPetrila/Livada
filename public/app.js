@@ -5854,15 +5854,64 @@ async function renderSprayWindow() {
   }
 }
 
-// ====== BACKUP & RESTORE (B3) ======
-function backupData() {
-  var backup = {};
-  for (var i = 0; i < localStorage.length; i++) {
-    var k = localStorage.key(i);
-    if (k.startsWith("livada-") && !k.includes("token") && !k.includes("key")) {
-      backup[k] = localStorage.getItem(k);
-    }
+// ====== BACKUP & RESTORE (B3, AU-6-4) ======
+// O SINGURA lista de chei pentru backup SI restaurare (inainte: backup = tot `livada-*`,
+// restaurare = 6 chei fixe → pomii, stocul si setarile nu se restaurau; `livada:tank-volume` lipsea).
+// Intra: datele utilizatorului + setarile. NU intra (deliberat): cache-uri (alerte, meteo), cozi si
+// stari de sincronizare, dedup notificari, jurnalul de depanare `livada:log`, metadatele backup-ului,
+// marcajele (sursa lor e serverul /api/marcaje). Testat in tests/backup.test.js (blocul dintre markeri).
+// Cheie noua cu date ale utilizatorului → adaug-o AICI.
+// BACKUP-KEYS:start
+var BACKUP_KEYS = [
+  "livada-jurnal", // interventii (si pe server)
+  "livada-costs", // cheltuieli
+  "livada-trees", // pomii
+  "livada-tree-map", // harta pomilor
+  "livada-stoc-produse", // stocul de produse
+  "livada:tank-volume", // volumul pulverizatorului
+  "livada-theme", // setari
+  "livada-text-large",
+  "livada-notif-disabled",
+  "livada-recolta-year",
+  "livada-stats-year",
+  "livada-recent-search",
+  "livada-marcaje-on",
+  "livada-marcaje-autor",
+];
+var BACKUP_PREFIXES = ["livada-ai-chat:"]; // conversatiile AI pe module
+function isBackupKey(k) {
+  if (typeof k !== "string") return false;
+  if (BACKUP_KEYS.indexOf(k) !== -1) return true;
+  for (var i = 0; i < BACKUP_PREFIXES.length; i++) {
+    var p = BACKUP_PREFIXES[i];
+    if (k.length > p.length && k.indexOf(p) === 0) return true;
   }
+  return false;
+}
+// storage = localStorage (parametru ca sa poata fi testat)
+function collectBackup(storage) {
+  var out = {};
+  for (var i = 0; i < storage.length; i++) {
+    var k = storage.key(i);
+    if (!isBackupKey(k)) continue;
+    var v = storage.getItem(k);
+    if (v !== null) out[k] = v;
+  }
+  return out;
+}
+// Din fisierul citit pastreaza doar cheile din lista, cu valori text (asa le tine localStorage).
+// Merge si cu fisierele vechi (care aveau toate cheile `livada-*`): restul se ignora.
+function pickRestorable(data) {
+  var keys = [];
+  if (!data || typeof data !== "object" || Array.isArray(data)) return keys;
+  Object.keys(data).forEach(function (k) {
+    if (isBackupKey(k) && typeof data[k] === "string") keys.push(k);
+  });
+  return keys;
+}
+// BACKUP-KEYS:end
+function backupData() {
+  var backup = collectBackup(localStorage);
   var blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: "application/json",
   });
@@ -5913,39 +5962,59 @@ function restoreData(input) {
   if (!file) return;
   var reader = new FileReader();
   reader.onload = function (e) {
+    var data;
     try {
-      var data = JSON.parse(e.target.result);
-      var RESTORE_SAFE_KEYS = [
-        "livada-jurnal",
-        "livada-theme",
-        "livada-last-backup",
-        "livada-costs",
-        "livada-checklist",
-        "livada-backup-reminder",
-      ];
-      var keys = Object.keys(data).filter(function (k) {
-        return RESTORE_SAFE_KEYS.includes(k);
-      });
-      if (keys.length === 0) {
-        alert("Fisier invalid.");
-        return;
-      }
-      if (
-        !confirm(
-          "Restaurez " +
-            keys.length +
-            " chei? Datele curente vor fi suprascrise.",
-        )
-      )
-        return;
-      keys.forEach(function (k) {
-        localStorage.setItem(k, data[k]);
-      });
-      alert("Restaurare completa! " + keys.length + " chei restaurate.");
-      location.reload();
+      data = JSON.parse(e.target.result);
     } catch (err) {
-      alert("Eroare: fisier JSON invalid.");
+      alert("Eroare: fișierul nu este un backup valid (JSON stricat).");
+      return;
     }
+    var keys = pickRestorable(data);
+    if (keys.length === 0) {
+      alert("Fișier invalid: nu conține date Livada.");
+      return;
+    }
+    if (
+      !confirm(
+        "Restaurez " +
+          keys.length +
+          " elemente (pomi, jurnal, stoc, setări…)? Datele curente cu același nume vor fi suprascrise.",
+      )
+    )
+      return;
+    var failed = [];
+    keys.forEach(function (k) {
+      try {
+        localStorage.setItem(k, data[k]);
+      } catch (err) {
+        failed.push(k); // de ex. memoria telefonului plina (QuotaExceeded)
+      }
+    });
+    // Datele curente sunt exact cele din fisier → exista backup pentru ele
+    try {
+      localStorage.setItem("livada-last-backup", String(Date.now()));
+      localStorage.setItem(
+        "livada-entries-at-backup",
+        String(getJurnalEntries().length),
+      );
+    } catch (err) {}
+    livadaLog(
+      "Backup",
+      "restaurare",
+      failed.length ? "PARTIAL" : "OK",
+      keys.length - failed.length + "/" + keys.length,
+    );
+    alert(
+      failed.length
+        ? "Restaurare parțială: " +
+            (keys.length - failed.length) +
+            " din " +
+            keys.length +
+            " elemente. Nu s-au putut scrie: " +
+            failed.join(", ")
+        : "Restaurare completă! " + keys.length + " elemente restaurate.",
+    );
+    location.reload();
   };
   reader.readAsText(file);
   input.value = "";

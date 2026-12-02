@@ -32,6 +32,7 @@ vi.mock("../api/_timeout.js", () => ({
 }));
 
 import handler from "../api/user-activity.js";
+import { upstash } from "./helpers/upstash.js";
 
 function fakeReq(method = "GET", body = null, query = "") {
   return {
@@ -143,7 +144,7 @@ describe("user-activity API route", () => {
       JSON.stringify({ ts: 1, module: "UI", action: "open" }),
       JSON.stringify({ ts: 2, module: "AI", action: "ask", status: "OK" }),
     ];
-    mockKv.lrange.mockResolvedValue(sample);
+    mockKv.lrange.mockResolvedValue(upstash(sample)); // biblioteca intoarce obiecte (AU-11-1)
     const res = await handler(fakeReq("GET"));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -159,11 +160,14 @@ describe("user-activity API route", () => {
   });
 
   it("GET handles corrupted entries gracefully", async () => {
-    mockKv.lrange.mockResolvedValue([
-      JSON.stringify({ module: "UI", action: "ok" }),
-      "not valid json",
-      JSON.stringify({ module: "AI" }),
-    ]);
+    // obiectele vin deserializate; textul stricat ramane string (asa face @upstash/redis)
+    mockKv.lrange.mockResolvedValue(
+      upstash([
+        JSON.stringify({ module: "UI", action: "ok" }),
+        "not valid json",
+        JSON.stringify({ module: "AI" }),
+      ]),
+    );
     const res = await handler(fakeReq("GET"));
     expect(res.status).toBe(200);
     const body = await res.json();

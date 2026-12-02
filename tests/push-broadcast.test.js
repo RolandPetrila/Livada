@@ -26,6 +26,7 @@ vi.mock("web-push", () => ({
 }));
 
 import handler from "../api/push-broadcast.js";
+import { upstash } from "./helpers/upstash.js";
 
 const SECRET = "test-cron-secret";
 
@@ -73,7 +74,8 @@ describe("push-broadcast API route", () => {
     mockFromEnv.mockReturnValue(mockKv);
     mockKv.get.mockResolvedValue(null); // nimic trimis azi
     mockKv.set.mockResolvedValue("OK");
-    mockKv.smembers.mockResolvedValue([JSON.stringify(sub)]);
+    // forma reala: in Redis e string-ul JSON, biblioteca intoarce obiectul (AU-11-1)
+    mockKv.smembers.mockResolvedValue(upstash([JSON.stringify(sub)]));
     mockKv.srem.mockResolvedValue(1);
     mockSend.mockResolvedValue({});
     vi.stubEnv("CRON_SECRET", SECRET);
@@ -175,6 +177,14 @@ describe("push-broadcast API route", () => {
     await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
     expect(mockKv.srem).toHaveBeenCalledWith("livada:push-subs", JSON.stringify(sub));
     expect(res.body.removed).toBe(1);
+  });
+
+  it("membru string JSON (client fara deserializare) → tot primeste push (ramura defensiva)", async () => {
+    mockKv.smembers.mockResolvedValue([JSON.stringify(sub)]);
+    const res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(mockSend.mock.calls[0][0]).toEqual(sub);
+    expect(res.body).toMatchObject({ sent: 1, subscribers: 1 });
   });
 
   it("membrii stricati sunt ignorati, cei buni primesc push (index corect la cleanup)", async () => {
