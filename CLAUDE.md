@@ -6,7 +6,7 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-02 — restructurare (ADR 023): curatenie, docs/, meniu ☰, Marcaje, `/nativ`.
+- **Ultima actualizare:** 2026-12-02 — restructurare (ADR 023) LIVRATA in productie (`a08d6e6`): curatenie, docs/, meniu ☰, Marcaje, `/nativ` (`.meta/`, `RUNBOOK.md`). Urmeaza: cei 5 P0 din `docs/ROADMAP.md` (sectiunea „audit 2026-12”).
 
 ## Arhitectura
 
