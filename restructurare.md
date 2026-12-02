@@ -173,14 +173,14 @@ Actiuni: PASTREAZA · MUTA · EXTRAGE+STERGE · VERIFICA+STERGE · ZIP+STERGE ·
 ## 6. Faze de executie (checklist)
 
 ### FAZA 0 — Pregatire si baseline (zero modificari)
-- [ ] `git status` pe `main`, sincronizat cu `origin/main` (`git fetch && git status`). Singurul fisier nou permis e `restructurare.md` (acest plan). Orice alt fisier necomis → STOP.
-- [ ] `git tag pre-restructurare-2026-12 && git push origin pre-restructurare-2026-12`.
-- [ ] `git checkout -b chore/restructurare-2026-12`.
-- [ ] **Primul commit pe branch:** `git add restructurare.md && git commit -m "docs(plan): restructurare 2026-12"`. Dupa FIECARE faza: jurnalul (sectiunea 9) se completeaza si se comite, ca starea sa supravietuiasca unei compactari de context sau unei sesiuni noi.
-- [ ] `npx vitest run` → noteaza in jurnal: fisiere, teste, PASS/FAIL. Rosu → STOP.
-- [ ] `node --check public/app.js` → OK.
-- [ ] Re-masoara tabelul din sectiunea 5: `git ls-files`, `git status --ignored --short`, `du -sh`. Orice cale noua sau disparuta → STOP si intrebi.
-- [ ] Citeste (doar citire) modelul Marcaje: `C:\Proiecte\Statistica ITP\docs\mockups\marcaje-pagina.md`, `...\itp-manager\lib\marcaje.ts` (335 linii), `...\itp-manager\components\MarcajePagina.tsx` (595 linii), `...\itp-manager\tests\unit\marcaje.test.ts` (299 linii).
+- [x] `git status` pe `main`, sincronizat cu `origin/main` (`git fetch && git status`). Singurul fisier nou permis e `restructurare.md` (acest plan). Orice alt fisier necomis → STOP.
+- [x] `git tag pre-restructurare-2026-12 && git push origin pre-restructurare-2026-12`.
+- [x] `git checkout -b chore/restructurare-2026-12`.
+- [x] **Primul commit pe branch:** `git add restructurare.md && git commit -m "docs(plan): restructurare 2026-12"`. Dupa FIECARE faza: jurnalul (sectiunea 9) se completeaza si se comite, ca starea sa supravietuiasca unei compactari de context sau unei sesiuni noi.
+- [x] `npx vitest run` → noteaza in jurnal: fisiere, teste, PASS/FAIL. Rosu → STOP.
+- [x] `node --check public/app.js` → OK.
+- [x] Re-masoara tabelul din sectiunea 5: `git ls-files`, `git status --ignored --short`, `du -sh`. Orice cale noua sau disparuta → STOP si intrebi.
+- [x] Citeste (doar citire) modelul Marcaje: `C:\Proiecte\Statistica ITP\docs\mockups\marcaje-pagina.md`, `...\itp-manager\lib\marcaje.ts` (335 linii), `...\itp-manager\components\MarcajePagina.tsx` (595 linii), `...\itp-manager\tests\unit\marcaje.test.ts` (299 linii).
 - [ ] **STOP 1 — confirmare HIGH:** arata-i lui Roland lista FINALA de stergeri (sectiunile 5.3–5.6, cu marimi) + numele zip-ului. Astepti „da”.
 
 ### FAZA 1 — Curatenie (commit-uri mici, cate unul pe grup)
@@ -379,4 +379,4 @@ DE FACUT DE TINE: <ex. incearca pe telefon, porneste „Mod marcaje”>
 
 | Data/ora | Faza | Ce s-a facut | Dovada (comanda + output scurtat) | Commit |
 |----------|------|--------------|-----------------------------------|--------|
-| | 0 | | | |
+| 2026-12-02 12:07 | 0 | Pregatire + baseline. Tag `pre-restructurare-2026-12` (→ `a902396`) pus si impins; branch `chore/restructurare-2026-12` creat; plan comis. Tabelul 5 re-masurat: toate caile exista, nicio cale noua. Abateri: `tests/` are 23 fisiere urmarite (22 teste + `helpers/ai.js`), nu 24 cum scrie 5.1 (eroare de numarare in plan, nu fisier lipsa); `.claude-outputs/doctor/*/remediation.sh` (2) intra la „restul .claude-outputs”. Scanare tipare de secrete (doar nume fisiere, fara afisare) pe `.claude-outputs` (fara `vercel_envs.json`), `CheckPoint`, `.playwright-mcp`, `Livada_Mea_Dashboard.html` = 0 potriviri. Model Marcaje ITP citit (mockup 109 + lib 335 + componenta 595 + teste 299 linii), zero scrieri acolo. | `git status` = doar `restructurare.md` untracked, `HEAD == origin/main == a902396` · `npx vitest run` → **Test Files 22 passed (22), Tests 264 passed (264)** = BASELINE · `node --check public/app.js` → OK · `du -sh .` = 71M · candidati zip: 95 fisiere pe disc (Gemini 47, .claude-outputs 34, .playwright-mcp 10, CheckPoint 2, Poze_Pomi 2) + 5 fisiere radacina · grep secrete → exit 1 (0 rezultate) | `990cdc2` (plan) |
