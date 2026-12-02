@@ -6,6 +6,82 @@ import { withTimeout } from "./_timeout.js";
 export const config = { runtime: "edge" };
 
 const KEY = "livada:journal";
+const BACKUP_PREFIX = "livada:journal:bak:";
+const BACKUP_TTL_S = 7 * 24 * 3600;
+
+// Tipurile produse de aplicatie (select jurnal, adaugare rapida, import CSV, intrari vechi).
+// Orice alt tip devine „altele” — previne XSS stocat prin `type` (AU-9-1) fara sa piarda intrarea.
+export const TIPURI_JURNAL = [
+  "tratament",
+  "fitosanitar",
+  "stropire",
+  "tundere",
+  "fertilizare",
+  "irigare",
+  "recoltare",
+  "recolta",
+  "observatie",
+  "altele",
+];
+
+const numarPozitiv = (v) => {
+  const n = typeof v === "string" ? parseFloat(v) : v;
+  return typeof n === "number" && Number.isFinite(n) && n > 0 && n < 1e9 ? n : null;
+};
+const textScurt = (v, max) =>
+  typeof v === "string" && v.trim() ? v.trim().substring(0, max) : null;
+
+// Normalizeaza o intrare primita. Pastreaza campurile folosite de aplicatie
+// (cost — I1, treeId — I3, species/kg — recolta); inainte se pierdeau la sincronizare (AU-6-1).
+export function normalizeazaIntrare(e) {
+  if (!e || typeof e !== "object") return null;
+  if (typeof e.id !== "number" || !Number.isFinite(e.id) || !e.date || !e.type) return null;
+  const tip = String(e.type).toLowerCase().trim();
+  const out = {
+    id: e.id,
+    date: String(e.date).substring(0, 10),
+    type: TIPURI_JURNAL.includes(tip) ? tip : "altele",
+    note: String(e.note || "").substring(0, 500),
+    timestamp: Number(e.timestamp || Date.now()),
+  };
+  const cost = numarPozitiv(e.cost);
+  if (cost !== null) out.cost = cost;
+  const kg = numarPozitiv(e.kg);
+  if (kg !== null) out.kg = kg;
+  const treeId = textScurt(e.treeId, 40);
+  if (treeId) out.treeId = treeId;
+  const species = textScurt(e.species, 40);
+  if (species) out.species = species;
+  return out;
+}
+
+// Citire stricta: eroare/timeout → arunca (NU se trateaza ca „jurnal gol”).
+// Inainte, un timeout la citire era tratat ca [] si urma o scriere care suprascria jurnalul (AU-6-2).
+async function citesteStrict(kv) {
+  const v = await withTimeout(kv.get(KEY), 5000);
+  if (v === null || v === undefined) return [];
+  if (!Array.isArray(v)) throw new Error("Format jurnal neasteptat in Redis");
+  return v;
+}
+
+// Copie zilnica a starii de dinainte de prima scriere a zilei (pastrata 7 zile).
+function backupZilnic(kv, stored) {
+  if (!stored.length) return Promise.resolve();
+  const zi = new Date().toISOString().slice(0, 10);
+  return withTimeout(
+    kv.set(BACKUP_PREFIX + zi, stored, { ex: BACKUP_TTL_S, nx: true }),
+    5000,
+  ).catch(() => {});
+}
+
+function indisponibil(hdrs) {
+  return Response.json(
+    {
+      error: "Serviciul de stocare indisponibil temporar. Incearca din nou.",
+    },
+    { status: 503, headers: hdrs },
+  );
+}
 
 export default async function handler(req) {
   if (req.method === "OPTIONS") return handleOptions(req);
@@ -22,8 +98,14 @@ export default async function handler(req) {
     const kv = Redis.fromEnv();
 
     if (req.method === "GET") {
-      const entries =
-        (await withTimeout(kv.get(KEY), 5000).catch(() => null)) || [];
+      // Citire esuata → 503 (clientul pastreaza jurnalul local si reincearca), nu „[]”.
+      let entries;
+      try {
+        entries = await citesteStrict(kv);
+      } catch (e) {
+        console.error("API journal GET read failed:", e?.message);
+        return indisponibil(hdrs);
+      }
       return Response.json(entries, { headers: hdrs });
     }
 
@@ -44,24 +126,27 @@ export default async function handler(req) {
           { status: 400, headers: hdrs },
         );
       }
-      const stored =
-        (await withTimeout(kv.get(KEY), 5000).catch(() => null)) || [];
+      let stored;
+      try {
+        stored = await citesteStrict(kv);
+      } catch (e) {
+        console.error("API journal POST read failed — nu scriu:", e?.message);
+        return indisponibil(hdrs);
+      }
       const incoming = Array.isArray(body) ? body : [body];
 
       const map = new Map();
-      for (const e of stored) map.set(e.id, e);
+      for (const e of stored) {
+        const n = normalizeazaIntrare(e);
+        if (n) map.set(n.id, n);
+      }
       for (const e of incoming) {
-        if (typeof e.id !== "number" || !e.date || !e.type) continue;
-        map.set(e.id, {
-          id: e.id,
-          date: String(e.date).substring(0, 10),
-          type: String(e.type).substring(0, 50),
-          note: String(e.note || "").substring(0, 500),
-          timestamp: Number(e.timestamp || Date.now()),
-        });
+        const n = normalizeazaIntrare(e);
+        if (n) map.set(n.id, n);
       }
       const merged = [...map.values()].sort((a, b) => b.id - a.id);
 
+      await backupZilnic(kv, stored);
       // Batch Redis writes: 1 RTT instead of 2
       await Promise.all([
         withTimeout(kv.set(KEY, merged), 5000),
@@ -90,9 +175,21 @@ export default async function handler(req) {
           { status: 400, headers: hdrs },
         );
       }
-      const stored =
-        (await withTimeout(kv.get(KEY), 5000).catch(() => null)) || [];
+      let stored;
+      try {
+        stored = await citesteStrict(kv);
+      } catch (e) {
+        console.error("API journal DELETE read failed — nu scriu:", e?.message);
+        return indisponibil(hdrs);
+      }
       const filtered = stored.filter((e) => e.id !== id);
+      if (filtered.length === stored.length) {
+        return Response.json(
+          { ok: true, count: stored.length },
+          { headers: hdrs },
+        );
+      }
+      await backupZilnic(kv, stored);
       await withTimeout(kv.set(KEY, filtered), 5000);
       kv.set("livada:journal:last-update", Date.now()).catch(() => {});
       return Response.json(
@@ -109,11 +206,6 @@ export default async function handler(req) {
     const msg = err.message || String(err);
     console.error("API journal error:", msg);
     // Orice eroare Redis (URL invalid, timeout, ERR, etc.) → 503 graceful
-    return Response.json(
-      {
-        error: "Serviciul de stocare indisponibil temporar. Incearca din nou.",
-      },
-      { status: 503, headers: hdrs },
-    );
+    return indisponibil(hdrs);
   }
 }

@@ -1181,7 +1181,7 @@ function renderJurnal() {
         escapeHtml(e.date) +
         "</span>" +
         '<span class="je-type">' +
-        (typeLabels[e.type] || e.type) +
+        (typeLabels[e.type] || escapeHtml(e.type)) +
         "</span>" +
         '<div class="je-text">' +
         escapeHtml(e.note) +
@@ -3027,7 +3027,7 @@ function renderStats(selectedYear) {
       return (
         '<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;">' +
         '<span style="min-width:90px;font-size:0.78rem;color:var(--text-dim);">' +
-        p[0] +
+        escapeHtml(p[0]) +
         "</span>" +
         '<div style="flex:1;height:16px;background:var(--bg-surface);border-radius:4px;overflow:hidden;">' +
         '<div style="width:' +
@@ -4549,7 +4549,8 @@ async function syncJournal(retryCount) {
           map.set(e.id, e);
         });
         remote.forEach(function (e) {
-          map.set(e.id, e);
+          // Campurile locale (cost, treeId, kg, species…) raman daca serverul nu le are (AU-6-1)
+          map.set(e.id, Object.assign({}, map.get(e.id) || {}, e));
         });
         var merged = Array.from(map.values()).sort(function (a, b) {
           return b.id - a.id;
@@ -4847,6 +4848,44 @@ function _markNotifSent(key, date) {
     }
   } catch (e) {}
 }
+// AU-8-2: pe Chrome Android `new Notification()` arunca TypeError (MDN) → notificarile locale nu
+// apareau deloc pe telefon. Calea corecta: ServiceWorkerRegistration.showNotification; constructorul
+// ramane doar ca rezerva unde nu exista service worker. Intoarce Promise<boolean> (afisata sau nu).
+function showLocalNotification(title, opts) {
+  opts = opts || {};
+  function viaConstructor() {
+    try {
+      new Notification(title, opts);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  if ("serviceWorker" in navigator && navigator.serviceWorker) {
+    var timedOut = false;
+    var ready = navigator.serviceWorker.ready.then(function (reg) {
+      if (timedOut) return null; // rezerva a fost deja folosita → fara dublura
+      return reg.showNotification(title, opts).then(function () {
+        return true;
+      });
+    });
+    var timeout = new Promise(function (resolve) {
+      setTimeout(function () {
+        timedOut = true;
+        resolve(null);
+      }, 4000);
+    });
+    return Promise.race([ready, timeout])
+      .then(function (ok) {
+        return ok === true ? true : viaConstructor();
+      })
+      .catch(function () {
+        return viaConstructor();
+      });
+  }
+  return Promise.resolve(viaConstructor());
+}
+
 function sendLivadaNotification(title, body, key, date) {
   if (!("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
@@ -4860,19 +4899,20 @@ function sendLivadaNotification(title, body, key, date) {
     return;
   }
   _notifSentKeys[key] = true;
-  _markNotifSent(key, date);
-  try {
-    new Notification(title, {
-      body: body,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      tag: "livada-" + key,
-      renotify: false,
-      silent: false,
-    });
-  } catch (e) {
-    /* iOS Safari poate arunca erori */
-  }
+  return showLocalNotification(title, {
+    body: body,
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: "livada-" + key,
+    renotify: false,
+    silent: false,
+  }).then(function (ok) {
+    // Marcam „trimisa” (24 h) DOAR dupa afisare reusita; altfel se reincearca la urmatoarea verificare
+    if (ok) _markNotifSent(key, date);
+    else delete _notifSentKeys[key];
+    livadaLog("NOTIF", key, ok ? "SENT" : "FAIL");
+    return ok;
+  });
 }
 
 function requestLivadaNotifPermission() {
@@ -5663,11 +5703,14 @@ async function initDashboardAzi() {
         Notification.permission === "granted"
       ) {
         var frostMsg = frostEl.textContent || "Risc de inghet detectat";
-        new Notification("Alerta Livada \u2014 Inghet!", {
-          body: frostMsg.substring(0, 150),
-          icon: "/icon-192.png",
-        });
-        livadaLog("FROST", "push-notification", "SENT");
+        // Prin helper-ul comun: service worker (merge pe Android) + deduplicare 24 h
+        // (inainte se trimitea la fiecare deschidere a \u201eAzi\u201d). AU-8-2
+        sendLivadaNotification(
+          "Alerta Livada \u2014 Inghet!",
+          frostMsg.substring(0, 150),
+          "frost-azi",
+          todayLocal(),
+        );
       }
     } catch (e) {
       livadaLog("ERR", "frost-notification", "FAIL", e.message);
@@ -6979,10 +7022,11 @@ async function openWeeklyPlanner() {
             .map(function (e) {
               return (
                 "[" +
-                e.type +
+                escapeHtml(e.type) +
                 "] " +
                 (e.note
-                  ? e.note.substring(0, 40) + (e.note.length > 40 ? "…" : "")
+                  ? escapeHtml(e.note.substring(0, 40)) +
+                    (e.note.length > 40 ? "…" : "")
                   : "")
               );
             })

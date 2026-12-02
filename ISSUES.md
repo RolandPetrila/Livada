@@ -21,7 +21,7 @@
 | 12 | Limite quota in `_quota.js` neverificate (Gemini 1000/zi etc.) | INFO | Guard-ul de quota poate fi prea permisiv/restrictiv; documentatia Google nu publica cifrele (doar in AI Studio) | ✅ |
 | 13 | `CLAUDE.md` invechit (modele, furnizori, „Vercel CLI”) | INFO | Context gresit pentru sesiuni viitoare | ✅ |
 | 14 | Intrare de proba scrisa in jurnalul de PRODUCTIE de un agent de audit (test local fara mock Redis) | SEV2 | O intrare falsa „recoltare — x — 2026-12-01” ar fi aparut pe toate dispozitivele la sincronizare | ✅ |
-| 15 | Defecte noi gasite de auditul 2026-12 (push nelivrat, jurnal care pierde campuri, XSS stocat, Gemini 2.5 Flash oprit, GDD mort etc.) | SEV1–SEV3 | vezi `docs/audit/AUDIT_UPGRADE_2026-12.md` | 🔴 |
+| 15 | Defecte noi gasite de auditul 2026-12 (push nelivrat, jurnal care pierde campuri, XSS stocat, Gemini 2.5 Flash oprit, GDD mort etc.) | SEV1–SEV3 | vezi `docs/audit/AUDIT_UPGRADE_2026-12.md` — cele 5 P0 reparate 2026-12-02; P1–P3 in `docs/ROADMAP.md` | 🟡 |
 
 ---
 
@@ -101,4 +101,4 @@
 - **2026-12-02 — #14 (restructurare, audit Faza 3):** un agent de audit a rulat un test temporar pe `api/journal.js` cu Redis-ul real (env-ul local arata spre productie, ADR 006) → intrare de proba `id 1` in `livada:journal` (10:57Z). Remediat de Claude Code: `DELETE /api/journal {"id":1}` → `{"ok":true,"count":0}`; `GET` → `[]`. [INCERT] daca serverul avea intrari reale inainte (POST-ul imbina; nu se poate dovedi). Telefoanele isi retrimit jurnalul local la urmatoarea sincronizare; daca apare „recoltare — x — 2026-12-01”, se sterge manual. Preventie: regula „teste locale cu `UPSTASH_REDIS_REST_URL=` gol” se transmite explicit oricarui subagent.
 - **2026-12-02 — #15:** auditul complet pe 12 categorii → `docs/audit/AUDIT_UPGRADE_2026-12.md`; 43 de itemi noi in `docs/ROADMAP.md` (5 P0: AU-8-1, AU-8-2, AU-6-1, AU-6-2, AU-9-1). Nereparate in restructurare (doar citire, D1).
 - **2026-12-02 — restructurare livrata in productie** (merge `1017a01` + `a08d6e6`, CI verde): meniu ☰ cu grila (24 sectiuni + 14 module; Hartă pomi si Comparator specii accesibile pentru prima data), Marcaje pin + chenar + sincronizare (`/api/marcaje`), `docs/` (ROADMAP, CHANGELOG, ADR 001–023, audit), mediu nativ. Reparate in trecere: ferestre duplicate in `index.html`, 2 reguli CSS `calc()` stricate de minificator, safe-area iPhone. **Ramase deschise:** #15 (5 P0 din audit — vezi `docs/ROADMAP.md`), test pe iPhone real (Roland).
-
+- **2026-12-02 — #15, cele 5 P0 reparate** (branch `fix/p0-audit-2026-12`): AU-8-1 push nelivrat, AU-8-2 notificari Android, AU-6-1 campuri pierdute la sincronizare, AU-6-2 suprascriere la timeout + copie zilnica, AU-9-1 XSS stocat. Teste 308 → 319. Detalii: `docs/CHANGELOG.md` → „P0 reparate”. Ramase: P1–P3 din ROADMAP (primul: AU-5-1 model Gemini nou pentru diagnostic).

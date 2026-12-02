@@ -155,4 +155,35 @@ describe("push-broadcast API route", () => {
     expect(mockKv.srem).toHaveBeenCalled();
     expect(res.body.removed).toBe(1);
   });
+
+  // AU-8-1: @upstash/redis deserializeaza automat membrii JSON → smembers intoarce OBIECTE.
+  // Mock-ul vechi (doar string-uri) ascundea defectul: in productie push-ul nu ajungea la nimeni.
+  it("trimite si cand smembers intoarce obiecte (comportamentul real @upstash/redis)", async () => {
+    mockKv.smembers.mockResolvedValue([sub]);
+    const res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(res.statusCode).toBe(200);
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(mockSend.mock.calls[0][0]).toEqual(sub);
+    expect(res.body).toMatchObject({ sent: 1, subscribers: 1 });
+  });
+
+  it("410 cu membru obiect → srem cu string-ul JSON stocat", async () => {
+    mockKv.smembers.mockResolvedValue([sub]);
+    mockSend.mockRejectedValueOnce({ statusCode: 410 });
+    const res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(mockKv.srem).toHaveBeenCalledWith("livada:push-subs", JSON.stringify(sub));
+    expect(res.body.removed).toBe(1);
+  });
+
+  it("membrii stricati sunt ignorati, cei buni primesc push (index corect la cleanup)", async () => {
+    const sub2 = { endpoint: "https://push.example.com/y", keys: { auth: "b", p256dh: "q" } };
+    mockKv.smembers.mockResolvedValue(["{nu e json", sub2]);
+    mockSend.mockRejectedValueOnce({ statusCode: 410 });
+    const res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(mockSend.mock.calls[0][0]).toEqual(sub2);
+    expect(mockKv.srem).toHaveBeenCalledWith("livada:push-subs", JSON.stringify(sub2));
+  });
 });

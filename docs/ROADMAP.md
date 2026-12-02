@@ -19,11 +19,11 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | Prioritate | Itemi |
 |---|---|
-| P0 | 0 + 5 (audit 2026-12) |
+| P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
 | P1 | 1 + 12 (audit) |
 | P2 | 13 + 17 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **35 + 43 = 78** |
+| **Total** | **35 + 38 = 73** deschise (5 P0 reparate) |
 
 ---
 
@@ -93,11 +93,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | P | Efort | Dovada |
 |---|---|---|---|---|
-| AU-8-1 | Push-ul nu ajunge la nimeni: `JSON.parse` pe membrii deja deserializati de `smembers` | **P0** | S | `api/push-broadcast.js:127-136` |
-| AU-8-2 | Notificarea de rezerva pe Android: `new Notification` arunca TypeError → `registration.showNotification` | **P0** | S | `public/app.js:4770`, `:5571` |
-| AU-6-1 | Sincronizarea jurnalului pierde `cost`, `treeId`, `kg`, `species` | **P0** | S | `api/journal.js:55-61` |
-| AU-6-2 | Jurnal suprascris la timeout Redis (citire esuata → `[]` → scriere) + copie zilnica | **P0** | S | `api/journal.js:47-48, 93-96` |
-| AU-9-1 | XSS stocat prin jurnal (`type`/`note` in `innerHTML`) + lista alba de tipuri pe server | **P0** | S | `public/app.js:1089`, `:6893-6905` |
 | AU-5-1 | Gemini 2.5 Flash oprit 2026-12-01 (redirectat la 3.5 Flash-Lite): model nou pt diagnostic + `LABELS` + cote + `modelVersion` | P1 | S–M | `api/_ai.js:12,22,47`, `api/_quota.js:13` |
 | AU-3-1 | Sectiunile I–Y nu sunt in aplicatie (doar in `content/*.md`); decizie Roland: inline pliat vs incarcare la cerere | P1 | L | 20/20 tab-uri doar A–H |
 | AU-3-2 | Tab-urile A–H invechite la 11 specii; `md_to_html.py` recunoaste doar A–G si 6 specii | P1 | M | `scripts/md_to_html.py:74, 204-211` |

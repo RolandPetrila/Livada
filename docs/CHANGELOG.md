@@ -24,6 +24,7 @@
 | 2026-06-24 | Fix `/api/photos` 504; fortify full (FT1–FT11, 189 → 277 teste); PWA auto-update; rate limit per ruta; data in prompt + chat in „Intreaba” | `362141f`, `731b126`, `403834a`, `b36ab0a`, `17961df`, `82b44e4`, `6c70643`, `0e48481`, `7421af9`, `35a6c94` |
 | 2026-10-27 | Remediere AI completa (modele retrase, diagnostic 504, cron) + ai-health + limite Gemini reale | `01eab00`, `b6640f6`, `f49d0c9`, `000802c`, `a902396` |
 | 2026-12-02 | Restructurare (ADR 023): arhiva zip, `docs/` (ROADMAP, ADR, CHANGELOG, audit), `CLAUDE.md` 26 KB → ~9 KB, meniu ☰, Marcaje, `/nativ` | branch `chore/restructurare-2026-12` |
+| 2026-12-02 | Reparate cele 5 P0 din auditul 2026-12: push catre telefoane (AU-8-1), notificari locale pe Android (AU-8-2), jurnalul pastreaza cost/pom/kg/specie (AU-6-1), jurnal nesuprascris la timeout Redis + copie zilnica 7 zile (AU-6-2), XSS stocat prin jurnal (AU-9-1) | branch `fix/p0-audit-2026-12` |
 
 ---
 
@@ -80,6 +81,20 @@ Itemii din `99_Plan_vs_Audit/` care erau marcati deschisi in planurile vechi, da
 | PLAN_REMEDIERE_AI_20261027 | ISSUES #1–#13 | livrat, commit `01eab00` (`ISSUES.md` jurnal) |
 | Fortify 2026-06-24 | FT1–FT11 | toate rezolvate (`docs/audit/FORTIFY_2026-06-24.md` Partea 3); `CLAUDE.md` mai spunea „backlog P1–P3 in plan.md” — invechit |
 | Audit securitate 2026-04-07 | 23/29 rezolvate; H1 → ADR 011; C3 = actiune Roland (rotire chei, fisier local); M1 fara obiect (ADR 009); M10 aproape rezolvat → ROADMAP SEC-M10 | — |
+
+---
+
+## P0 reparate (2026-12-02, din `docs/audit/AUDIT_UPGRADE_2026-12.md`)
+
+| ID | Problema | Reparatie | Dovada |
+|---|---|---|---|
+| AU-8-1 | `push-broadcast` facea `JSON.parse` pe membrii pe care `@upstash/redis` ii deserializeaza deja → lista goala → push-ul nu ajungea la nimeni | accepta obiect sau string; `srem` cu string-ul JSON stocat; index corect la curatarea abonarilor moarte | `api/push-broadcast.js`; 3 teste noi cu membri-obiect (comportamentul real, verificat cu biblioteca: `typeof member: object`) |
+| AU-8-2 | `new Notification()` arunca TypeError pe Chrome Android → nicio notificare locala; marcata „trimisa” inainte de incercare | `showLocalNotification()` = `ServiceWorkerRegistration.showNotification` (rezerva: constructorul, fara dublura dupa timeout); marcaj 24 h doar dupa afisare reusita; notificarea de inghet din „Azi” trece prin acelasi helper (deduplicata — inainte se repeta la fiecare deschidere) | `public/app.js`; Playwright: constructor fortat sa arunce → notificare afisata prin SW (`getNotifications` = 1), marcaj scris |
+| AU-6-1 | serverul pastra doar `id,date,type,note,timestamp` → la sincronizare se pierdeau `cost`, `treeId`, `kg`, `species` | `normalizeazaIntrare()` pastreaza campurile (validate); clientul, la imbinare, pastreaza campurile locale lipsa din varianta serverului | `api/journal.js`, `public/app.js` `syncJournal`; teste noi |
+| AU-6-2 | citire Redis esuata → tratata ca `[]` → scriere care suprascria jurnalul (POST si DELETE); GET intorcea `[]` | citire stricta: eroare/format neasteptat → 503, FARA scriere; copie `livada:journal:bak:<zi>` (`nx`, 7 zile) inainte de prima scriere a zilei; DELETE pe id inexistent nu mai scrie | `api/journal.js`; teste noi (POST/DELETE cu timeout → 0 apeluri `set`) |
+| AU-9-1 | `type`/`note` din jurnal ajungeau in `innerHTML` fara escape (lista, statistici, planificator) → XSS stocat prin API | server: lista alba de tipuri (necunoscut → „altele”); client: `escapeHtml` in cele 3 locuri | `api/journal.js` `TIPURI_JURNAL`; `public/app.js`; Playwright: intrare cu `<img onerror>` → 0 elemente `img`, text afisat escapat |
+
+Nota: la urmatoarea scriere, intrarile vechi de pe server cu tipuri necunoscute devin „altele” (tipurile aplicatiei raman neschimbate, inclusiv cele vechi `fitosanitar`, `stropire`, `recolta`).
 
 ---
 

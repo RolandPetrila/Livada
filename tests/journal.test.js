@@ -39,6 +39,12 @@ function fakeReq(method, opts = {}) {
   };
 }
 
+// Valoarea scrisa pe cheia jurnalului (ordinea apelurilor set include acum si copia zilnica)
+function savedJournal() {
+  const c = mockKv.set.mock.calls.find((x) => x[0] === "livada:journal");
+  return c ? c[1] : undefined;
+}
+
 describe("journal API route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -70,11 +76,10 @@ describe("journal API route", () => {
       expect(await res.json()).toEqual(entries);
     });
 
-    it("returns empty array on Redis timeout (graceful fallback)", async () => {
+    it("Redis timeout → 503 (nu „[]”, ca sa nu para jurnal gol) — AU-6-2", async () => {
       mockKv.get.mockRejectedValue(new Error("Redis timeout"));
       const res = await handler(fakeReq("GET"));
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual([]);
+      expect(res.status).toBe(503);
     });
   });
 
@@ -122,16 +127,17 @@ describe("journal API route", () => {
 
     it("overwrites existing entry with same id (dedup by id)", async () => {
       mockKv.get.mockResolvedValue([
-        { id: 1, date: "2026-01-01", type: "old", note: "old", timestamp: 50 },
+        { id: 1, date: "2026-01-01", type: "tundere", note: "old", timestamp: 50 },
       ]);
       const res = await handler(
         fakeReq("POST", {
-          body: { id: 1, date: "2026-04-01", type: "new", note: "new" },
+          body: { id: 1, date: "2026-04-01", type: "tratament", note: "new" },
         }),
       );
       expect((await res.json()).count).toBe(1);
-      const saved = mockKv.set.mock.calls[0][1];
-      expect(saved[0].type).toBe("new");
+      const saved = savedJournal();
+      expect(saved[0].type).toBe("tratament");
+      expect(saved[0].note).toBe("new");
     });
 
     it("skips entries missing required fields (id/date/type)", async () => {
@@ -153,9 +159,9 @@ describe("journal API route", () => {
         note: "n".repeat(1000),
       };
       await handler(fakeReq("POST", { body: entry }));
-      const saved = mockKv.set.mock.calls[0][1][0];
+      const saved = savedJournal()[0];
       expect(saved.date).toBe("2026-04-01");
-      expect(saved.type.length).toBe(50);
+      expect(saved.type).toBe("altele"); // tip necunoscut → altele (lista alba, AU-9-1)
       expect(saved.note.length).toBe(500);
     });
 
@@ -168,7 +174,7 @@ describe("journal API route", () => {
         { id: 2, date: "2026-04-02", type: "b" },
       ];
       await handler(fakeReq("POST", { body: entries }));
-      const saved = mockKv.set.mock.calls[0][1];
+      const saved = savedJournal();
       expect(saved.map((e) => e.id)).toEqual([3, 2, 1]);
     });
 
@@ -178,9 +184,12 @@ describe("journal API route", () => {
           body: { id: 1, date: "2026-04-01", type: "a" },
         }),
       );
-      // Promise.all does both set calls
+      // Promise.all does both set calls (jurnal gol inainte → fara copie zilnica)
       expect(mockKv.set).toHaveBeenCalledTimes(2);
-      expect(mockKv.set.mock.calls[1][0]).toBe("livada:journal:last-update");
+      expect(mockKv.set.mock.calls.map((c) => c[0])).toEqual([
+        "livada:journal",
+        "livada:journal:last-update",
+      ]);
     });
 
     it("defaults note to empty string and timestamp to Date.now()", async () => {
@@ -189,10 +198,97 @@ describe("journal API route", () => {
           body: { id: 1, date: "2026-04-01", type: "test" },
         }),
       );
-      const saved = mockKv.set.mock.calls[0][1][0];
+      const saved = savedJournal()[0];
       expect(saved.note).toBe("");
       expect(typeof saved.timestamp).toBe("number");
       expect(saved.timestamp).toBeGreaterThan(0);
+    });
+  });
+
+  // ── AU-6-1 / AU-6-2 / AU-9-1 (audit 2026-12) ─────────────────────────────────
+  describe("campuri, suprascriere la timeout, lista alba de tipuri", () => {
+    it("pastreaza cost, kg, treeId, species (se pierdeau la sincronizare) — AU-6-1", async () => {
+      await handler(
+        fakeReq("POST", {
+          body: {
+            id: 5,
+            date: "2026-06-01",
+            type: "recoltare",
+            note: "cires",
+            cost: "12.5",
+            kg: 30,
+            treeId: "t_12",
+            species: "cires",
+          },
+        }),
+      );
+      const s = savedJournal()[0];
+      expect(s).toMatchObject({ cost: 12.5, kg: 30, treeId: "t_12", species: "cires" });
+    });
+
+    it("valori invalide pentru campurile optionale sunt ignorate", async () => {
+      await handler(
+        fakeReq("POST", {
+          body: { id: 6, date: "2026-06-01", type: "tratament", cost: -3, kg: "abc", treeId: 7, species: "" },
+        }),
+      );
+      const s = savedJournal()[0];
+      expect(s.cost).toBeUndefined();
+      expect(s.kg).toBeUndefined();
+      expect(s.treeId).toBeUndefined();
+      expect(s.species).toBeUndefined();
+    });
+
+    it("POST: citire Redis esuata → 503 si NICIO scriere (nu se suprascrie jurnalul) — AU-6-2", async () => {
+      mockKv.get.mockRejectedValue(new Error("Redis timeout"));
+      const res = await handler(
+        fakeReq("POST", { body: { id: 1, date: "2026-04-01", type: "tratament" } }),
+      );
+      expect(res.status).toBe(503);
+      expect(mockKv.set).not.toHaveBeenCalled();
+    });
+
+    it("DELETE: citire Redis esuata → 503 si NICIO scriere — AU-6-2", async () => {
+      mockKv.get.mockRejectedValue(new Error("Redis timeout"));
+      const res = await handler(fakeReq("DELETE", { body: { id: 1 } }));
+      expect(res.status).toBe(503);
+      expect(mockKv.set).not.toHaveBeenCalled();
+    });
+
+    it("valoare stocata cu format neasteptat → 503, fara scriere", async () => {
+      mockKv.get.mockResolvedValue({ nu: "e lista" });
+      const res = await handler(
+        fakeReq("POST", { body: { id: 1, date: "2026-04-01", type: "tratament" } }),
+      );
+      expect(res.status).toBe(503);
+      expect(mockKv.set).not.toHaveBeenCalled();
+    });
+
+    it("copie zilnica a starii anterioare (nx, expira in 7 zile) inainte de scriere", async () => {
+      const vechi = [{ id: 1, date: "2026-01-01", type: "tundere", note: "", timestamp: 1 }];
+      mockKv.get.mockResolvedValue(vechi);
+      await handler(fakeReq("POST", { body: { id: 2, date: "2026-04-01", type: "tratament" } }));
+      const bak = mockKv.set.mock.calls.find((c) => String(c[0]).startsWith("livada:journal:bak:"));
+      expect(bak).toBeTruthy();
+      expect(bak[1]).toEqual(vechi);
+      expect(bak[2]).toEqual({ ex: 7 * 24 * 3600, nx: true });
+    });
+
+    it("tip cu HTML (XSS stocat) → salvat ca „altele” — AU-9-1", async () => {
+      await handler(
+        fakeReq("POST", {
+          body: { id: 9, date: "2026-04-01", type: "<img src=x onerror=alert(1)>", note: "x" },
+        }),
+      );
+      expect(savedJournal()[0].type).toBe("altele");
+    });
+
+    it("tipurile aplicatiei trec neschimbate (inclusiv cele vechi: fitosanitar, stropire, recolta)", async () => {
+      const tipuri = ["tratament", "fitosanitar", "stropire", "tundere", "fertilizare", "irigare", "recoltare", "recolta", "observatie", "altele"];
+      await handler(
+        fakeReq("POST", { body: tipuri.map((tp, i) => ({ id: i + 1, date: "2026-04-01", type: tp })) }),
+      );
+      expect(savedJournal().map((e) => e.type).sort()).toEqual([...tipuri].sort());
     });
   });
 
