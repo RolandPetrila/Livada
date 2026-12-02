@@ -6,14 +6,14 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad — 100+ po
 
 ## Ce face
 
-- **Documentatie offline A–Z pe specie** (20 specii + plan general + glosar): tratamente luna cu luna, tundere, boli, soiuri, irigare, polenizare, recoltare, rentabilitate, fenologie calibrata pe Nadlac etc.
+- **Documentatie offline pe specie** (20 specii + plan general + glosar de 114 termeni): in aplicatie sectiunile A–H (cercetare, tratamente luna cu luna, tundere, boli, soiuri, protectie iarna, note practice, sfaturi); sectiunile I–Y (irigare, polenizare, recoltare, rentabilitate, fenologie Nadlac etc.) exista deocamdata doar in `content/*.md` (ROADMAP AU-3-1).
 - **„Ce fac azi?”** — scor de stropire, prognoza, urmatorul tratament, alerte.
-- **Meteo + alerte:** Open-Meteo ICON-EU 2,2 km pe coordonatele livezii, comparatie cu Yr.no, alerte inghet (prag sezonier 3,5 °C / −10 °C), vant, canicula, fereastra de stropit, GDD (NASA POWER), notificari push (VAPID).
+- **Meteo + alerte:** Open-Meteo ICON-EU 2,2 km pe coordonatele livezii, comparatie cu Yr.no, alerte inghet (prag sezonier 3,5 °C / −10 °C), vant, canicula, fereastra de stropit, GDD (NASA POWER), notificari push (VAPID — trimiterea e defecta pana la repararea ROADMAP AU-8-1).
 - **Jurnal de interventii** cu sincronizare intre dispozitive, mod offline, dictare vocala, import/export CSV, verificare pauza la recoltare (PHI) si interval minim intre tratamente.
 - **Stoc fitosanitar** (scade automat la tratament, alerta la expirare), **costuri** unificate, **inventar + harta pomilor** cu istoric per pom (`treeId`).
 - **AI (doar planuri gratuite):**
   - *Intreaba* (+ chat de continuare, „a doua parere”): Groq GPT-OSS 120B → Groq Qwen 3.8 → Gemini 3.5 Flash-Lite.
-  - *Diagnostic foto:* Gemini 2.5 Flash → 3.5 Flash-Lite → cheia 2 → Pixtral-12B → Grok 4.3; Pl@ntNet in paralel; Plant.id doar ca ultima sursa.
+  - *Diagnostic foto:* Gemini 2.5 Flash (oprit de Google la 2026-12-01; cererile ajung la 3.5 Flash-Lite pana la alegerea unui model nou) → 3.5 Flash-Lite → cheia 2 → Pixtral-12B → Grok 4.3; Pl@ntNet in paralel; Plant.id doar ca ultima sursa.
   - *Identificare specie:* Pl@ntNet + Gemini 3.5 Flash-Lite.
   - *Raport anual* din jurnal + meteo (acelasi lant ca *Intreaba*, cache 1 h).
   - Panou de stare AI cu starea reala a ultimului apel.

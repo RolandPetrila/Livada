@@ -19,11 +19,11 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | Prioritate | Itemi |
 |---|---|
-| P0 | 0 |
-| P1 | 1 |
-| P2 | 13 |
-| P3 | 21 |
-| **Total** | **35** |
+| P0 | 0 + 5 (audit 2026-12) |
+| P1 | 1 + 12 (audit) |
+| P2 | 13 + 17 (audit) |
+| P3 | 21 + 9 (audit) |
+| **Total** | **35 + 43 = 78** |
 
 ---
 
@@ -89,6 +89,52 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | SEC-M1 „token in cookie httpOnly” | Fara obiect: nu exista token (ADR 009) |
 | V2 „Fragmentare index.html”, „TypeScript”, „ERP local” | Excluse prin regulile proiectului (ADR 001) |
 
-## Itemi noi
+## Itemi noi — audit 2026-12 (`docs/audit/AUDIT_UPGRADE_2026-12.md`)
 
-Se adauga dupa Faza 3 (`docs/audit/AUDIT_UPGRADE_2026-12.md`).
+| ID | Item | P | Efort | Dovada |
+|---|---|---|---|---|
+| AU-8-1 | Push-ul nu ajunge la nimeni: `JSON.parse` pe membrii deja deserializati de `smembers` | **P0** | S | `api/push-broadcast.js:127-136` |
+| AU-8-2 | Notificarea de rezerva pe Android: `new Notification` arunca TypeError → `registration.showNotification` | **P0** | S | `public/app.js:4770`, `:5571` |
+| AU-6-1 | Sincronizarea jurnalului pierde `cost`, `treeId`, `kg`, `species` | **P0** | S | `api/journal.js:55-61` |
+| AU-6-2 | Jurnal suprascris la timeout Redis (citire esuata → `[]` → scriere) + copie zilnica | **P0** | S | `api/journal.js:47-48, 93-96` |
+| AU-9-1 | XSS stocat prin jurnal (`type`/`note` in `innerHTML`) + lista alba de tipuri pe server | **P0** | S | `public/app.js:1089`, `:6893-6905` |
+| AU-5-1 | Gemini 2.5 Flash oprit 2026-12-01 (redirectat la 3.5 Flash-Lite): model nou pt diagnostic + `LABELS` + cote + `modelVersion` | P1 | S–M | `api/_ai.js:12,22,47`, `api/_quota.js:13` |
+| AU-3-1 | Sectiunile I–Y nu sunt in aplicatie (doar in `content/*.md`); decizie Roland: inline pliat vs incarcare la cerere | P1 | L | 20/20 tab-uri doar A–H |
+| AU-3-2 | Tab-urile A–H invechite la 11 specii; `md_to_html.py` recunoaste doar A–G si 6 specii | P1 | M | `scripts/md_to_html.py:74, 204-211` |
+| AU-4-1 | GDD NASA POWER mort (`lat`/`lon` → 422) + recuperarea zilelor lipsa | P1 | S | `api/meteo-cron.js:61, 67` |
+| AU-9-2 | `escapeHtml` nu escapeaza ghilimelele (folosit in atribute) | P1 | S | `public/app.js:2683-2687` |
+| AU-9-3 | Rate limit: `EXPIRE` reinnoit la fiecare cerere → blocaj permanent la trafic continuu | P1 | S | `api/_auth.js:118-119` |
+| AU-9-4 | Microfonul blocat de `Permissions-Policy: microphone=()` → dictarea vocala (de testat pe telefon; schimbarea `vercel.json` cere confirmare) | P1 | S | `vercel.json`; `public/app.js:7351` |
+| AU-9-5 | `npm audit`: 6 vulnerabilitati de productie prin `@vercel/blob@2.4.1` → 2.9.0 | P1 | S | `npm audit` 2026-12-02 |
+| AU-6-3 | Sincronizare jurnal: doar diferenta (limita 100 KB atinsa la ~324 intrari) | P1 | M | `public/app.js:4433-4437` |
+| AU-6-4 | Restaurarea backup-ului: lista unica de chei (pomi, stoc, setari, `livada:tank-volume`) | P1 | S | `public/app.js:5723, 5779-5786` |
+| AU-10-1 | Minificatorul: scos `+` din regex-ul CSS (`calc()` stricat) | P1 | S | `scripts/minify-html.js:27` |
+| AU-11-1 | CI pe toate branch-urile (azi doar `main`) + mock-uri conforme cu `@upstash/redis` | P1 | S | `.github/workflows/test.yml:3-7`; `tests/push-broadcast.test.js:76` |
+| AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
+| AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
+| AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |
+| AU-5-2 | Pixtral: model disparut + 402 pe cheia locala → scos din lant sau reactivat | P2 | S | `/v1/models` Mistral 2026-12-02 |
+| AU-5-3 | Ping saptamanal de 1 token pe furnizorii AI (panoul devine verde fals dupa 14 zile) | P2 | M | `api/_quota.js:23` |
+| AU-5-4 | Contabilitate cote: `gemini_lite2` separat; contor Plant.id total, nu zilnic | P2 | S | `api/_ai.js:339-340`; `api/_quota.js:20,46,83` |
+| AU-6-5 | Sincronizare pomi / stoc / costuri (modelul Marcajelor) | P2 | M | `public/app.js:7740, 8312, 8740` |
+| AU-7-1 | Precache `/`, `/app.js`, DOMPurify la instalarea SW (offline dupa prima vizita) | P2 | S | `public/sw.js:19-24` |
+| AU-8-3 | Deduplicare push marcata doar dupa trimitere reusita | P2 | S | `api/push-broadcast.js:20` |
+| AU-8-4 | Dezabonare reala (`unsubscribe` + DELETE) + `pushsubscriptionchange` | P2 | S | `public/app.js:4821`; `public/sw.js` |
+| AU-3-3 | Surse (URL) si data la sectiunile L/T/Y; preturi 2026 | P2 | M | 0 URL in `content/*.md` |
+| AU-3-4 | Afin sectiunea I: norma de apa + doza de acid citric unificata | P2 | S | `content/Afin.md:637, 729` |
+| AU-10-2 | Minificare `app.js` (AST/esbuild) | P2 | M | 319 641 B neminificat |
+| AU-10-3 | Pasul JS al minificatorului (sterge `//…`) — scos sau AST | P2 | S | `scripts/minify-html.js:39` |
+| AU-11-2 | Teste pe ramurile meteo-cron (49,6%) si `_auth` (42,9%) | P2 | M | coverage v8 2026-12-02 |
+| AU-11-3 | CI: build minificat pe copie + `node --check api/*.js` + Node 24 in Actions | P2 | S | `.github/workflows/test.yml:17` |
+| AU-12-1 | Monitor extern gratuit pentru cron (`/api/ping`) | P2 | S | — |
+| AU-1-1 | Etichete < 16 px (377 reguli `0.xrem`) | P3 | M | `public/index.html` |
+| AU-2-1 | Module AI deschise din meniu pe sectiuni ne-specii: eticheta „Livada (general)” | P3 | S | `public/app.js:3185, 3447, 3763` |
+| AU-4-5 | Igiena meteo-cron (`drought:undefined`, divergenta necitita, UV null, nopti consecutive, timeout-uri) | P3 | S | `api/meteo-cron.js:383, 640-664, 789, 836` |
+| AU-6-6 | CSV: coloane Cost + Pom, protectie la formule | P3 | S | `public/app.js:1208, 8654` |
+| AU-7-2 | Instalare iPadOS (`maxTouchPoints`) + inchiderea bannerului retinuta; iconite `maskable` separate; `matchAll`+`focus` la click pe notificare | P3 | S | `public/app.js:1867, 2271-2283`; `public/sw.js:168`; `manifest.json` |
+| AU-8-5 | Text iOS „instaleaza pe ecranul principal pentru alerte” + igiena SW (`a.type`, tag, `severity`) | P3 | S | `public/sw.js:196` |
+| AU-9-6 | Abonari push: host-uri permise + plafon; DOMPurify 3.3.3 → 3.5.0 (dupa verificare advisory) | P3 | S | `api/push-subscribe.js:33-52`; `index.html:30932` |
+| AU-10-4 | Speed Insights: verificare colectare (`/_vercel/speed-insights`) | P3 | S | — |
+| AU-12-2 | `engines.node` `24.x`; `ignoreCommand` pentru commit-uri doar-docs (cere confirmare `vercel.json`) | P3 | S | `package.json:15` |
+
+**Actualizari pe itemii existenti (audit 2026-12):** CONT-1 — #1, #3, #4, #6, #7 inchise, #2 partial (vezi AU-3-4), #5 confirmat; OPS-1 — Pixtral are 402 si pe cheia locala (AU-5-2); OPS-3 — contorul Plant.id e zilnic (AU-5-4); V3-T3 — `content-visibility` pe tab-uri `display:none` nu are efect → castigul real ramane V3-T9.

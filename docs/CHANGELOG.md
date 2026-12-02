@@ -13,7 +13,7 @@
 | 2026-03-29 → 04-08 | S9–S19: spray score, prognoza 5 zile, CSP, DOMPurify, UX (cautare cu highlight, lightbox, sincronizare vizibila), 3 specii noi (20 total), PHI, stoc, cost, timeline, import CSV, panou AI | — (V1 `RECOMANDARI_IMBUNATATIRI.md`) |
 | 2026-04-04 | Fix 504 AI + Redis: Edge Runtime pe ask, frost-alert, journal, meteo-history; scos `maxDuration: 60` din `vercel.json` (504 pe Hobby); Upstash free tier pauzat → jurnal 503 pana la reactivare de catre Roland | — (memorie `project_livada.md`) |
 | 2026-04-07 | Audit securitate 57 → ~78/100 (23/29 rezolvate) | — |
-| 2026-04-08 | Sectiunile I–Z (Gemini CLI, validate) pentru toate speciile | — |
+| 2026-04-08 | Sectiunile I–Z (Gemini CLI, validate) adaugate in `content/*.md` pentru toate speciile — **NU si in aplicatie** (tab-urile au doar A–H; audit 2026-12 AU-3-1) | `b8f7bba` |
 | 2026-04-10 | Performanta: minificare HTML 1,2 MB → 761 KB; Redis batch | `751b7c2`, `df9c5ed` |
 | 2026-04-11 | Decizii: fara token API (F5.1, ADR 009); CSP `unsafe-inline` amanat (ADR 011) | — |
 | 2026-04-13 → 04-14 | Cron GitHub orar; incident CRON_SECRET (25+ esecuri 401) rezolvat | `aa72c9f` |
@@ -46,8 +46,8 @@ Itemii din `99_Plan_vs_Audit/` care erau marcati deschisi in planurile vechi, da
 | V3-N8 | Servicii locale Nadlac | acoperit de sectiunea Y „Resurse, furnizori” in toate cele 20 de specii (`content/*.md`, verificat cu grep pe titluri) |
 | V3-T1 | Urmarirea cotelor AI + garda de cota | `api/_quota.js` (`isOverQuota`, `recordAiCalls`) |
 | V3-T2 | Rate limit cu fallback in memorie | `rateLimitInMemory` `api/_auth.js:78` |
-| V3-T3 | Incarcare lenesa a sectiunilor de specii | `content-visibility: auto` `public/index.html:260,283` (fortify FT11) |
-| V3-T4 | Web Push VAPID | `livadaEnsurePushSubscription` `public/app.js:4804` + `api/push-*`; chei VAPID in Vercel (verificat 2026-06-23) |
+| V3-T3 | Incarcare lenesa a sectiunilor de specii | `content-visibility: auto` `public/index.html:260,283` (fortify FT11) — **corectat 2026-12:** pe tab-urile `display:none` nu are efect; castigul real = V3-T9 (ROADMAP) |
+| V3-T4 | Web Push VAPID | `livadaEnsurePushSubscription` `public/app.js:4804` + `api/push-*`; chei VAPID in Vercel (verificat 2026-06-23) — **corectat 2026-12:** trimiterea esueaza mereu (`no_subscribers`, ROADMAP AU-8-1) |
 | V3-T5 | Monitorizarea spatiului localStorage | `checkLocalStorageQuota` `public/app.js:6513` |
 
 ### V4 (2026-06-23) → livrat

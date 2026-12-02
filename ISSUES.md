@@ -20,6 +20,8 @@
 | 11 | Plant.id: 21/50 credite ramase (total, nu lunar) | SEV3 | Se consuma 1 credit la FIECARE diagnostic → ~21 diagnostice pana se epuizeaza (degradare gratioasa, nu crash) | ✅ |
 | 12 | Limite quota in `_quota.js` neverificate (Gemini 1000/zi etc.) | INFO | Guard-ul de quota poate fi prea permisiv/restrictiv; documentatia Google nu publica cifrele (doar in AI Studio) | ✅ |
 | 13 | `CLAUDE.md` invechit (modele, furnizori, „Vercel CLI”) | INFO | Context gresit pentru sesiuni viitoare | ✅ |
+| 14 | Intrare de proba scrisa in jurnalul de PRODUCTIE de un agent de audit (test local fara mock Redis) | SEV2 | O intrare falsa „recoltare — x — 2026-12-01” ar fi aparut pe toate dispozitivele la sincronizare | ✅ |
+| 15 | Defecte noi gasite de auditul 2026-12 (push nelivrat, jurnal care pierde campuri, XSS stocat, Gemini 2.5 Flash oprit, GDD mort etc.) | SEV1–SEV3 | vezi `docs/audit/AUDIT_UPGRADE_2026-12.md` | 🔴 |
 
 ---
 
@@ -96,3 +98,5 @@
   - Cron GitHub orar **dezactivat manual** (decizie Roland: fara actualizare din ora in ora); raman cele 12 Vercel Cron (~la 2 ore).
   - Pixtral + Grok 4.3 verificate cu cheile LOCALE (OK), nu cu cheile din Vercel (nu au fost atinse pe prod — apar „inca netestat” in panou pana la primul fallback real).
   - ~~Vercel env nefolosite~~ — **STERSE 2026-10-27** de Roland (GITHUB_MODELS_TOKEN, CEREBRAS_API_KEY, SCALEWAY_API_KEY, OPENWEATHER_API_KEY); verificat cu vercel env ls: raman doar cele 15 folosite.
+- **2026-12-02 — #14 (restructurare, audit Faza 3):** un agent de audit a rulat un test temporar pe `api/journal.js` cu Redis-ul real (env-ul local arata spre productie, ADR 006) → intrare de proba `id 1` in `livada:journal` (10:57Z). Remediat de Claude Code: `DELETE /api/journal {"id":1}` → `{"ok":true,"count":0}`; `GET` → `[]`. [INCERT] daca serverul avea intrari reale inainte (POST-ul imbina; nu se poate dovedi). Telefoanele isi retrimit jurnalul local la urmatoarea sincronizare; daca apare „recoltare — x — 2026-12-01”, se sterge manual. Preventie: regula „teste locale cu `UPSTASH_REDIS_REST_URL=` gol” se transmite explicit oricarui subagent.
+- **2026-12-02 — #15:** auditul complet pe 12 categorii → `docs/audit/AUDIT_UPGRADE_2026-12.md`; 43 de itemi noi in `docs/ROADMAP.md` (5 P0: AU-8-1, AU-8-2, AU-6-1, AU-6-2, AU-9-1). Nereparate in restructurare (doar citire, D1).

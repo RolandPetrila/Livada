@@ -67,7 +67,7 @@ git add [fisiere] && git commit -m "feat: ..." && git push origin main   # auto-
 
 Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, Par Napoca, Mar Florina, Mar Golden Spur, Alun, Zmeur, Zmeur Galben Remontant, Mur, Mur Copac, Afin, Rodiu, Kaki Rojo Brillante + Plan Livada (general).
 
-**Structura A–Z per specie** (ADR 017): A cercetare · B calendar tratamente · C tundere · D boli/daunatori · E soiuri · F protectie iarna · G note practice · H sfaturi incepatori · I irigare · J polenizare · K recoltare/depozitare · L rentabilitate · M fenologie Nadlac · N inmultire · O sol · P clima · Q asocieri · R echipamente · S procesare · T vanzare legala · U fauna · V plan multianual · W recuperare dupa extreme · X traditii · Y resurse/furnizori · Z glosar (comun). A–H scrise in Claude Code; I–Z generate de Gemini CLI (draft validat). `Gemini_Documentatie/` = exclusiv local, niciodata in git.
+**Structura A–Z per specie** (ADR 017): A cercetare · B calendar tratamente · C tundere · D boli/daunatori · E soiuri · F protectie iarna · G note practice · H sfaturi incepatori · I irigare · J polenizare · K recoltare/depozitare · L rentabilitate · M fenologie Nadlac · N inmultire · O sol · P clima · Q asocieri · R echipamente · S procesare · T vanzare legala · U fauna · V plan multianual · W recuperare dupa extreme · X traditii · Y resurse/furnizori · Z glosar (comun). A–H scrise in Claude Code; I–Z generate de Gemini CLI (draft validat). **In aplicatie (tab-uri) sunt doar A–H** — I–Y doar in `content/*.md` (ROADMAP AU-3-1, AU-3-2). `Gemini_Documentatie/` = exclusiv local, niciodata in git.
 
 ## API Routes
 
@@ -75,7 +75,7 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 |---|---|---|
 | ai-status | Edge | cheie prezenta + stare reala (`ai-health:<provider>`) + cota |
 | ask | Edge+flux | Groq GPT-OSS 120B → Qwen 3.8 → Gemini 3.5 Flash-Lite; `preferModel:"second"` = a doua parere |
-| diagnose | Edge+flux | Gemini 2.5 Flash → 3.5 Flash-Lite → cheia 2 → Pixtral → Grok 4.3; Pl@ntNet paralel; Plant.id doar la final |
+| diagnose | Edge+flux | Gemini 2.5 Flash (oprit de Google 2026-12-01, redirectat la 3.5 Flash-Lite — AU-5-1) → 3.5 Flash-Lite → cheia 2 → Pixtral → Grok 4.3; Pl@ntNet paralel; Plant.id doar la final |
 | frost-alert | Edge | Redis MGET pe cheile de alerta (inghet, spray, GDD) |
 | identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar |
 | journal | Edge | sincronizare jurnal (Redis) |
