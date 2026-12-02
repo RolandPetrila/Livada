@@ -20,10 +20,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | Prioritate | Itemi |
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
-| P1 | 1 + 1 (audit) |
+| P1 | 1 + 0 (audit) |
 | P2 | 12 + 15 (audit) |
-| P3 | 21 + 9 (audit) |
-| **Total** | **34 + 25 = 59** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1 inchise 2026-12-03) |
+| P3 | 21 + 10 (audit) |
+| **Total** | **34 + 25 = 59** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2 inchise 2026-12-03; AU-3-5 nou) |
 
 ---
 
@@ -92,7 +92,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | P | Efort | Dovada |
 |---|---|---|---|---|
-| AU-3-2 | Tab-urile A–H invechite la 11 specii (generatorul stie acum toate cele 20 de specii si orice litere — `SPECII`, `letters`, `strict` din AU-3-1; ramane regenerarea A–H si inlocuirea in `index.html`, fara sa se piarda editarile manuale din tab-uri) | P1 | M | `scripts/md_to_html.py` (modul implicit = A–G, 6 specii) |
 | AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
 | AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
 | AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |
@@ -102,6 +101,7 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | AU-8-3 | Deduplicare push marcata doar dupa trimitere reusita | P2 | S | `api/push-broadcast.js:20` |
 | AU-8-4 | Dezabonare reala (`unsubscribe` + DELETE) + `pushsubscriptionchange` | P2 | S | `public/app.js:4821`; `public/sw.js` |
 | AU-3-3 | Surse (URL) si data la sectiunile L/T/Y; preturi 2026 | P2 | M | 0 URL in `content/*.md` |
+| AU-3-5 | Zmeur Galben: tab-ul A–H si `content/Zmeur_Galben_Remontant.md` au aceeasi lungime dar ~22% din text difera (102 paragrafe din tab nu sunt in MD) — decizie care e sursa, apoi eventual in `AH_GENERATE` | P3 | S | analiza 2026-12-03 |
 | AU-3-4 | Afin sectiunea I: norma de apa + doza de acid citric unificata | P2 | S | `content/Afin.md:637, 729` |
 | AU-10-2 | Minificare `app.js` (AST/esbuild) | P2 | M | 319 641 B neminificat |
 | AU-10-3 | Pasul JS al minificatorului (sterge `//…`) — scos sau AST | P2 | S | `scripts/minify-html.js:39` |

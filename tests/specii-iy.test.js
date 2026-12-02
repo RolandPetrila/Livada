@@ -83,6 +83,33 @@ describe("isSpeciiFragment (app.js)", () => {
   });
 });
 
+// AU-3-2 — A–H regenerate din content/*.md la cele 11 specii care aveau versiunea veche, scurta
+describe("sectiunile A–H generate (AU-3-2)", () => {
+  const html = read("public/index.html");
+  const tabHtml = (id) => {
+    const start = html.indexOf(`<div class="tab-content" id="${id}">`);
+    const next = html.indexOf('<div class="tab-content" id="', start + 10);
+    return html.slice(start, next > 0 ? next : undefined);
+  };
+  const GENERATE = [
+    "migdal", "par-clapp", "par-williams", "par-hosui", "par-napoca",
+    "mar-florina", "mar-golden", "zmeur", "mur", "afin", "alun",
+  ];
+  for (const id of GENERATE) {
+    it(`${id}: A–H o singura data, in ordine, fara markdown ramas`, () => {
+      const t = tabHtml(id);
+      const litere = [...t.matchAll(/<h2 class="section-title[^"]*">\s*([A-H])\d?\./g)].map((m) => m[1]);
+      expect(litere.join("")).toBe("ABCDEFGH");
+      expect(t).not.toMatch(/\*\*|^\s*#{2,4} /m);
+      expect(t).not.toContain("livada-iy:"); // I–Y raman in fragmente
+    });
+  }
+  it("sectiunile scrise de mana din afara A–H raman (Afin: acidifierea solului; Surse)", () => {
+    expect(tabHtml("afin")).toContain("SECTIUNE SPECIALA: Acidifiere Sol");
+    expect(tabHtml("migdal")).toContain("Surse: SCDP Constanta");
+  });
+});
+
 describe("generatorul e la zi cu content/*.md", () => {
   const py = ["python3", "python"].find(
     (bin) => spawnSync(bin, ["--version"], { encoding: "utf-8" }).status === 0,
