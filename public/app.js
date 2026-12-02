@@ -10333,6 +10333,7 @@ function filterGlosar(q) {
   function start() {
     loadList();
     buildChrome();
+    document.body.classList.add("mk-on"); // toast-urile urca deasupra butonului 📍
     window.addEventListener("scroll", onScrollOrResize, true);
     window.addEventListener("resize", onScrollOrResize);
     window.addEventListener("orientationchange", onScrollOrResize);
@@ -10353,6 +10354,7 @@ function filterGlosar(q) {
     clearTimeout(timers.sync);
     clearTimeout(timers.arm);
     destroyChrome();
+    document.body.classList.remove("mk-on");
   }
   function setOn(v) {
     v = !!v;
