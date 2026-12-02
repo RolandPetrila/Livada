@@ -7,7 +7,9 @@ import { Redis } from "@upstash/redis";
 // best-effort (2-3h) care produceau false positive pe UptimeRobot.
 export const config = { runtime: "edge" };
 
-const STALE_THRESHOLD_MS = 90 * 60 * 1000;
+// Cron-ul meteo ruleaza la fiecare 2 h (vercel.json); 90 min marca datele „vechi” fals
+// ~30 min din fiecare ciclu. 150 min = un ciclu + 30 min toleranta pentru intarzierea Vercel Cron.
+const STALE_THRESHOLD_MS = 150 * 60 * 1000;
 
 export default async function handler(req) {
   if (req.method === "OPTIONS") return handleOptions(req);

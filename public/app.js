@@ -2775,10 +2775,11 @@ async function authFetch(url, opts, ms) {
 }
 
 // ====== HTML ESCAPE + SANITIZE AI (anti-XSS) ======
+// Sigur si in atribute HTML: textContent→innerHTML nu transforma ghilimelele (AU-9-2)
 function escapeHtml(s) {
   var d = document.createElement("div");
-  d.textContent = s;
-  return d.innerHTML;
+  d.textContent = s == null ? "" : String(s);
+  return d.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 function sanitizeAI(text) {
   var md = text
@@ -3809,7 +3810,7 @@ async function runDiagnose(_legacyInput, species, prefix) {
       addTreatBtn.innerHTML =
         "<button class='btn btn-primary' style='font-size:0.8rem;padding:6px 14px;' " +
         "data-note='" +
-        escapeHtml(diagNote).replace(/'/g, "'") +
+        escapeHtml(diagNote) + // escapeHtml transforma si ' → &#39; (AU-9-2)
         "'>" +
         "+ Adauga tratament in jurnal</button>";
       addTreatBtn.style.display = "block";

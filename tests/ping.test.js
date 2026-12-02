@@ -38,7 +38,7 @@ describe("ping API route", () => {
     expect(handleOptions).toHaveBeenCalled();
   });
 
-  it("returns 200 with ok:true when cron is fresh (<90min)", async () => {
+  it("returns 200 with ok:true when cron is fresh (<150min)", async () => {
     mockKv.get.mockResolvedValue({
       success: true,
       timestamp: Date.now() - 30 * 60 * 1000, // 30 min in urma
@@ -58,10 +58,17 @@ describe("ping API route", () => {
   // (cron.stale + cronStale), dar nu mai triggereaza 503 — pinger-ul extern
   // (UptimeRobot) decide, iar delay-uri GitHub Actions cron nu mai fac false
   // positive. Testele verifica acum body-ul, nu status code.
-  it("returns 200 but body signals stale when cron >90min", async () => {
+  it("cron la 2 h: 110 min de la ultima rulare NU e „vechi” (inainte prag 90 → badge fals)", async () => {
+    mockKv.get.mockResolvedValue({ success: true, timestamp: Date.now() - 110 * 60 * 1000 });
+    const body = await (await handler(fakeReq("GET"))).json();
+    expect(body.cron.stale).toBe(false);
+    expect(body.cronStale).toBe(false);
+  });
+
+  it("returns 200 but body signals stale when cron >150min (un ciclu de 2 h ratat)", async () => {
     mockKv.get.mockResolvedValue({
       success: true,
-      timestamp: Date.now() - 2 * 60 * 60 * 1000, // 2h in urma
+      timestamp: Date.now() - 3 * 60 * 60 * 1000, // 3h in urma
     });
     const res = await handler(fakeReq("GET"));
     expect(res.status).toBe(200);
