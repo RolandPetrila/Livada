@@ -1,0 +1,139 @@
+// AU-6-4 — backup si restaurare folosesc ACEEASI lista de chei.
+// Testeaza codul REAL din public/app.js: blocul dintre `// BACKUP-KEYS:start` si `:end`
+// e extras si rulat izolat (app.js intreg are dependente de browser).
+import { describe, it, expect } from "vitest";
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const APP = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf-8");
+
+function loadBlock() {
+  const m = APP.match(/\/\/ BACKUP-KEYS:start\r?\n([\s\S]*?)\/\/ BACKUP-KEYS:end/);
+  if (!m) throw new Error("Markerii BACKUP-KEYS lipsesc din public/app.js");
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(m[1], ctx);
+  return ctx;
+}
+
+// localStorage minimal (aceeasi interfata: length, key(i), getItem, setItem)
+function fakeStorage(obj) {
+  const map = new Map(Object.entries(obj));
+  return {
+    get length() {
+      return map.size;
+    },
+    key: (i) => Array.from(map.keys())[i] ?? null,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    dump: () => Object.fromEntries(map),
+  };
+}
+
+const { isBackupKey, collectBackup, pickRestorable, BACKUP_KEYS } = loadBlock();
+
+// Starea unui telefon real: date + setari + cache-uri + cozi de sincronizare
+const PHONE = {
+  "livada-jurnal": '[{"id":1,"type":"tratament"}]',
+  "livada-costs": '[{"id":2,"suma":50}]',
+  "livada-trees": '[{"id":"t1","species":"cires"}]',
+  "livada-tree-map": '{"t1":{"x":1,"y":2}}',
+  "livada-stoc-produse": '[{"id":"p1","nume":"Zeama"}]',
+  "livada:tank-volume": "12",
+  "livada-theme": "light",
+  "livada-text-large": "1",
+  "livada-ai-chat:stoc": '[{"rol":"user","text":"cat am?"}]',
+  // NU trebuie sa intre:
+  "livada:log": "[]",
+  "livada-api-token": "secret",
+  "livada-alerts-cache": "{}",
+  "livada-last-sync": "123",
+  "livada-marcaje": "[]",
+  "livada-marcaje-pending": "[]",
+  "livada-marcaje-sync": "1",
+  "livada-dismissed:frost:2026-12-01": "1",
+  "livada-notif-sent:frost:2026-12-01": "1",
+  "livada-meteo-hist-w": "{}",
+  "livada-last-backup": "1",
+  "livada-entries-at-backup": "3",
+  "alt-site": "x",
+};
+
+const INCLUSE = [
+  "livada-jurnal",
+  "livada-costs",
+  "livada-trees",
+  "livada-tree-map",
+  "livada-stoc-produse",
+  "livada:tank-volume",
+  "livada-theme",
+  "livada-text-large",
+  "livada-ai-chat:stoc",
+];
+
+describe("lista unica de chei (AU-6-4)", () => {
+  it("contine pomii, stocul, setarile si livada:tank-volume", () => {
+    for (const k of [
+      "livada-trees",
+      "livada-tree-map",
+      "livada-stoc-produse",
+      "livada:tank-volume",
+      "livada-theme",
+    ]) {
+      expect(isBackupKey(k)).toBe(true);
+    }
+  });
+
+  it("exclude cache-uri, cozi de sincronizare, tokenul si jurnalul de depanare", () => {
+    for (const k of Object.keys(PHONE).filter((k) => !INCLUSE.includes(k))) {
+      expect(isBackupKey(k), k).toBe(false);
+    }
+    expect(isBackupKey("livada-ai-chat:")).toBe(false); // prefix gol
+    expect(isBackupKey(undefined)).toBe(false);
+  });
+
+  it("fiecare cheie din lista e folosita efectiv in app.js", () => {
+    for (const k of BACKUP_KEYS) {
+      const uses = APP.split(`"${k}"`).length - 1;
+      expect(uses, k).toBeGreaterThanOrEqual(2); // in lista + cel putin o folosire
+    }
+  });
+});
+
+describe("backup → restaurare (dus-intors)", () => {
+  it("backup-ul nou contine exact cheile incluse", () => {
+    const backup = collectBackup(fakeStorage(PHONE));
+    expect(Object.keys(backup).sort()).toEqual([...INCLUSE].sort());
+  });
+
+  it("restaurarea pe un telefon gol readuce tot ce era in backup", () => {
+    const backup = JSON.parse(JSON.stringify(collectBackup(fakeStorage(PHONE))));
+    const nou = fakeStorage({});
+    for (const k of pickRestorable(backup)) nou.setItem(k, backup[k]);
+    for (const k of INCLUSE) expect(nou.getItem(k), k).toBe(PHONE[k]);
+  });
+
+  it("fisier vechi (toate cheile livada-*) → restaureaza pomii si stocul, ignora restul", () => {
+    const vechi = { ...PHONE }; // backup-ul vechi exporta orice `livada-*` (fara token)
+    delete vechi["livada-api-token"];
+    delete vechi["livada:tank-volume"]; // prefixul `livada:` nu intra in backup-ul vechi
+    const keys = pickRestorable(vechi).sort();
+    expect(keys).toEqual(INCLUSE.filter((k) => k !== "livada:tank-volume").sort());
+    expect(keys).toContain("livada-trees");
+    expect(keys).toContain("livada-stoc-produse");
+    expect(keys).not.toContain("livada-last-sync");
+    expect(keys).not.toContain("livada-marcaje-pending");
+  });
+
+  it("valorile care nu sunt text sunt ignorate; fisier non-obiect → nimic", () => {
+    expect(
+      pickRestorable({ "livada-trees": [1, 2], "livada-theme": "dark", "livada-costs": null }),
+    ).toEqual(["livada-theme"]);
+    expect(pickRestorable([1, 2])).toEqual([]);
+    expect(pickRestorable(null)).toEqual([]);
+    expect(pickRestorable("text")).toEqual([]);
+  });
+});

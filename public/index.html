@@ -196,7 +196,7 @@
         scrollbar-width: none;
       }
       .search-panel.open ~ .tabs-wrapper {
-        top: calc(var(--header-h)+52px);
+        top: calc(var(--header-h) + 52px);
       }
       .tabs-wrapper::-webkit-scrollbar {
         display: none;
@@ -1535,7 +1535,7 @@
         display: none;
       }
       /* ====== MENIU ☰ + iPhone safe-area (restructurare 2026-12) ====== */
-      /* Fara +/- binar in calc(): minificatorul sterge spatiile din jurul lui + */
+      /* calc(): spatii OBLIGATORII in jurul lui + si -; minificatorul le pastreaza (AU-10-1, tests/minify.test.js) */
       .app-header {
         padding-top: max(12px, env(safe-area-inset-top));
         padding-left: max(16px, env(safe-area-inset-left));

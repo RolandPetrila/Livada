@@ -17,6 +17,7 @@ import {
   getQuotaStatus,
   getHealthStatus,
 } from "../api/_quota.js";
+import { upstash } from "./helpers/upstash.js";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -44,12 +45,13 @@ describe("QUOTA_LIMITS", () => {
 
 describe("isOverQuota", () => {
   it("false sub limita, true la/peste limita (cheie datata Europe/Bucharest)", async () => {
-    mockKv.get.mockResolvedValueOnce("5");
+    // contorul INCR e stocat ca "5"; biblioteca il intoarce ca numar (AU-11-1)
+    mockKv.get.mockResolvedValueOnce(upstash("5"));
     expect(await isOverQuota("gemini_lite")).toBe(false);
     const key = mockKv.get.mock.calls[0][0];
     expect(key.startsWith("ai-quota:gemini_lite:")).toBe(true);
     expect(key.split(":")[2]).toMatch(DAY_RE);
-    mockKv.get.mockResolvedValueOnce(String(QUOTA_LIMITS.gemini_lite.daily));
+    mockKv.get.mockResolvedValueOnce(upstash(String(QUOTA_LIMITS.gemini_lite.daily)));
     expect(await isOverQuota("gemini_lite")).toBe(true);
   });
 
@@ -116,7 +118,7 @@ describe("recordAiCalls", () => {
 describe("getQuotaStatus", () => {
   it("mapeaza mget la used/limit/percent/warning/label", async () => {
     const providers = Object.keys(QUOTA_LIMITS);
-    mockKv.mget.mockResolvedValueOnce(providers.map((p) => (p === "groq" ? "900" : null)));
+    mockKv.mget.mockResolvedValueOnce(upstash(providers.map((p) => (p === "groq" ? "900" : null))));
     const out = await getQuotaStatus();
     expect(out.groq).toMatchObject({ used: 900, limit: 1000, percent: 90, warning: true, label: "Groq (text)" });
     expect(out.gemini).toMatchObject({ used: 0, warning: false });

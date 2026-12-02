@@ -1,10 +1,17 @@
 name: Teste (vitest)
 
+# AU-11-1: pe TOATE branch-urile (inainte doar main → branch-urile de lucru nu treceau prin CI).
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+# Un push nou pe acelasi branch anuleaza rularea veche (economie de minute Actions)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
