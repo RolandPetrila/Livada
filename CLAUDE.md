@@ -6,7 +6,7 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-02 — restructurare (ADR 023) LIVRATA in productie (`a08d6e6`): curatenie, docs/, meniu ☰, Marcaje, `/nativ` (`.meta/`, `RUNBOOK.md`). Urmeaza: cei 5 P0 din `docs/ROADMAP.md` (sectiunea „audit 2026-12”).
+- **Ultima actualizare:** 2026-12-02 — restructurare (ADR 023) LIVRATA in productie (`a08d6e6`): curatenie, docs/, meniu ☰, Marcaje, `/nativ` (`.meta/`, `RUNBOOK.md`). Tot 2026-12-02: cele 5 P0 din audit reparate (push, notificari Android, jurnal). Urmeaza: P1 din `docs/ROADMAP.md` (AU-5-1 model Gemini nou primul).
 
 ## Arhitectura
 
@@ -79,7 +79,7 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 | diagnose | Edge+flux | Gemini 2.5 Flash (oprit de Google 2026-12-01, redirectat la 3.5 Flash-Lite — AU-5-1) → 3.5 Flash-Lite → cheia 2 → Pixtral → Grok 4.3; Pl@ntNet paralel; Plant.id doar la final |
 | frost-alert | Edge | Redis MGET pe cheile de alerta (inghet, spray, GDD) |
 | identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar |
-| journal | Edge | sincronizare jurnal (Redis) |
+| journal | Edge | sincronizare jurnal (Redis): pastreaza cost/treeId/kg/species, lista alba de tipuri, citire esuata → 503 fara scriere, copie zilnica `livada:journal:bak:<zi>` (7 zile) |
 | marcaje | Edge | marcaje pe ecran (pin/chenar): Redis HASH, imbinare dupa `actualizat_la`, tombstone, max 500; cheie `livada:marcaje` DOAR in productie, `livada:marcaje:preview` in rest (ADR 023) |
 | meteo-cron | Edge | Open-Meteo ICON-EU + NASA POWER GDD + alerte + push |
 | meteo-history | Edge | istoric meteo (Redis) |

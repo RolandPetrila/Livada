@@ -124,16 +124,24 @@ export default async function handler(req, res) {
     return;
   }
 
+  // @upstash/redis deserializeaza automat membrii JSON: smembers intoarce OBIECTE, nu string-uri.
+  // (Inainte: JSON.parse(obiect) arunca → lista goala → push-ul nu ajungea niciodata la nimeni. AU-8-1)
   const subsRaw = (await kv.smembers(SUBS_KEY)) || [];
-  const subs = subsRaw
-    .map((s) => {
-      try {
-        return JSON.parse(s);
-      } catch {
-        return null;
+  const entries = subsRaw
+    .map((raw) => {
+      let sub = raw;
+      if (typeof raw === "string") {
+        try {
+          sub = JSON.parse(raw);
+        } catch {
+          return null;
+        }
       }
+      if (!sub || typeof sub !== "object" || !sub.endpoint) return null;
+      return { sub, raw };
     })
     .filter(Boolean);
+  const subs = entries.map((e) => e.sub);
 
   if (subs.length === 0) {
     res
@@ -162,8 +170,13 @@ export default async function handler(req, res) {
       } catch (err) {
         // 410 Gone sau 404 = subscription invalida → cleanup
         if (err?.statusCode === 410 || err?.statusCode === 404) {
-          toRemove.push(subsRaw[i]);
-          removed++;
+          // srem cu forma stocata (string JSON), ca membrul sa se potriveasca exact
+          const raw = entries[i].raw;
+          const member = typeof raw === "string" ? raw : JSON.stringify(raw);
+          if (!toRemove.includes(member)) {
+            toRemove.push(member);
+            removed++;
+          }
         }
         // Alte erori: log + continua (alti subscriberi pot avea success)
         console.warn("push-broadcast send err:", err?.statusCode, err?.message);
