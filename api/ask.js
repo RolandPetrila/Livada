@@ -8,6 +8,39 @@ export const config = { runtime: "edge" };
 
 const BUDGET_MS = 50000; // frontend asteapta 65 s
 
+// Modulele aplicatiei care pot trimite datele lor ca context („Intreaba AI despre asta”).
+// Lista alba: numele modulului intra in prompt, deci nu acceptam text arbitrar.
+export const MODULE_LABELS = {
+  jurnal: "Jurnal (interventii in livada)",
+  meteo: "Meteo (prognoza si alerte)",
+  calendar: "Calendar tratamente",
+  costs: "Costuri (doar categorii si produse, fara sume)",
+  treemap: "Harta pomilor",
+  checklist: "Checklist stropire",
+  planner: "Planner 7 zile",
+  inspection: "Tura de inspectie",
+  comparator: "Comparator specii",
+  calculator: "Calculator doze",
+  gallery: "Galerie foto",
+};
+const MAX_HISTORY = 8;
+const MAX_HISTORY_CHARS = 1500;
+
+// Istoricul conversatiei (trimis de telefon): doar roluri user/assistant, text scurtat, ultimele 8.
+export function cleanHistory(h) {
+  if (!Array.isArray(h)) return [];
+  return h
+    .filter(
+      (m) =>
+        m &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string" &&
+        m.content.trim(),
+    )
+    .slice(-MAX_HISTORY)
+    .map((m) => ({ role: m.role, content: m.content.trim().substring(0, MAX_HISTORY_CHARS) }));
+}
+
 export default async function handler(req) {
   if (req.method === "OPTIONS") return handleOptions(req);
 
@@ -42,6 +75,9 @@ export default async function handler(req) {
   }
 
   const { question, species, context, preferModel } = body;
+  const moduleId =
+    typeof body.module === "string" && Object.hasOwn(MODULE_LABELS, body.module) ? body.module : null;
+  const history = cleanHistory(body.history);
 
   if (!question || !question.trim()) {
     return Response.json(
@@ -78,17 +114,29 @@ Reguli:
 - Mentioneaza alternativele BIO cand exista
 - Daca ai documentatie de referinta, bazeaza-te pe ea dar completeaza cu expertiza ta
 
-Specia curenta: ${species || "general (toate speciile)"}`;
+${
+  moduleId
+    ? `Intrebarea vine din modulul „${MODULE_LABELS[moduleId]}” al aplicatiei. Primesti DATELE REALE din acest modul (ale livezii utilizatorului). Bazeaza-te pe ele: citeaza intrarile relevante, observa tipare, lipsuri si riscuri, propune pasi concreti. Nu inventa date care nu apar acolo; spune clar cand lipsesc.`
+    : `Specia curenta: ${species || "general (toate speciile)"}`
+}`;
 
   const safeQuestion = question.trim().substring(0, 8000);
+  const ctxLabel = moduleId
+    ? `Datele din modulul „${MODULE_LABELS[moduleId]}”`
+    : `Documentatie de referinta pentru ${species}`;
   const userMsg = ctx
-    ? `Documentatie de referinta pentru ${species}:\n${ctx}\n\n---\nIntrebarea pomicultorului: ${safeQuestion}`
+    ? `${ctxLabel}:\n${ctx}\n\n---\nIntrebarea pomicultorului: ${safeQuestion}`
     : `Intrebarea pomicultorului: ${safeQuestion}`;
 
-  const messages = [
-    { role: "system", content: systemPrompt },
-    { role: "user", content: userMsg },
-  ];
+  // Modul: datele stau in mesajul system, ca sa ramana valabile pe toata conversatia (istoric)
+  const messages =
+    moduleId && ctx
+      ? [
+          { role: "system", content: `${systemPrompt}\n\n${ctxLabel}:\n${ctx}` },
+          ...history,
+          { role: "user", content: `Intrebarea pomicultorului: ${safeQuestion}` },
+        ]
+      : [{ role: "system", content: systemPrompt }, ...history, { role: "user", content: userMsg }];
 
   // "A doua parere" = alt furnizor decat cel principal (Gemini in loc de Groq).
   // "cerebras" ramas pt clientii cu app.js vechi in cache (Cerebras nu mai are plan gratuit).
@@ -100,7 +148,9 @@ Specia curenta: ${species || "general (toate speciile)"}`;
 
   const t0 = Date.now();
   const log = (msg) => console.log(`[ask] ${msg} t+${Date.now() - t0}ms`);
-  log(`start${second ? " (a doua parere)" : ""}`);
+  log(
+    `start${second ? " (a doua parere)" : ""}${moduleId ? ` modul=${moduleId} istoric=${history.length}` : ""}`,
+  );
 
   return streamJson(corsHeaders(req), async () => {
     const attempts = [];

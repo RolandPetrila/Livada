@@ -10455,3 +10455,354 @@ function filterGlosar(q) {
     start();
   }
 })();
+
+// ====== AI IN FIECARE MODUL („Întreabă AI despre asta”, 2026-12-02) ======
+// Fiecare modul (fereastra modal-<id>) primeste un buton 💬 AI. Conversatia vede DATELE REALE
+// ale modulului (lista alba de campuri — FARA sume de bani, decizia lui Roland) si se pastreaza
+// pe telefon (localStorage, max 40 de mesaje pe modul). Server: /api/ask cu `module` + `history`.
+(function () {
+  var MODULE_IDS = [
+    "jurnal",
+    "meteo",
+    "calendar",
+    "costs",
+    "treemap",
+    "checklist",
+    "planner",
+    "inspection",
+    "comparator",
+    "calculator",
+    "gallery",
+  ];
+  var KEY_PREFIX = "livada-ai-chat:";
+  var MAX_SAVED = 40;
+  var MAX_CONTEXT = 8000;
+  var current = null; // id-ul modulului deschis in chat
+  var busy = false;
+
+  function moduleLabel(id) {
+    for (var i = 0; i < NAV_MODULES.length; i++) {
+      if (NAV_MODULES[i][0] === id) return NAV_MODULES[i][1] + " " + NAV_MODULES[i][2];
+    }
+    if (id === "costs") return "💰 Costuri";
+    return id;
+  }
+
+  // Sume de bani scoase din ORICE text trimis la AI (plasa de siguranta peste lista alba)
+  function stripMoney(s) {
+    return String(s || "")
+      .replace(/\d[\d., ]*[ \t]*(lei|ron|eur|euro|€)(?![a-zăâîșț])/gi, "[sumă]")
+      // fara lookbehind (?<!…): Safari sub 16.4 nu-l intelege si ar opri tot app.js
+      .replace(/(^|[^a-zăâîșț])(lei|ron|€)[ \t]*\d[\d.,]*/gi, "$1[sumă]");
+  }
+
+  function line(parts) {
+    return parts
+      .filter(function (p) {
+        return p !== undefined && p !== null && String(p).trim() !== "";
+      })
+      .join(" | ");
+  }
+
+  function visibleText(id) {
+    var ov = document.getElementById("modal-" + id);
+    if (!ov) return "";
+    var body = ov.querySelector(".modal-body") || ov.querySelector(".modal") || ov;
+    // innerText = doar ce se vede (fara <script>/ascunse); butoanele nu aduc informatie
+    var clone = body.cloneNode(true);
+    clone.querySelectorAll("button, script, style, select, input, textarea, .ai-mod-btn").forEach(function (el) {
+      el.remove();
+    });
+    var txt = clone.innerText || clone.textContent || "";
+    return txt.replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+  }
+
+  // Contextul unui modul — lista alba de campuri pentru modulele cu date proprii
+  function buildContext(id) {
+    var out = "";
+    try {
+      if (id === "jurnal") {
+        var j = getJurnalEntries()
+          .slice()
+          .sort(function (a, b) {
+            return String(b.date || "").localeCompare(String(a.date || ""));
+          })
+          .slice(0, 60);
+        out =
+          "Intrari jurnal (cele mai noi " + j.length + "; FARA costuri):\n" +
+          j
+            .map(function (e) {
+              return line([
+                e.date,
+                e.type,
+                e.species ? "specia " + (SPECIES[e.species] || e.species) : "",
+                e.treeId ? "pom " + e.treeId : "",
+                e.kg ? e.kg + " kg" : "",
+                e.note,
+              ]);
+            })
+            .join("\n");
+      } else if (id === "costs") {
+        var c = getCostEntries().slice(0, 80);
+        out =
+          "Cheltuieli inregistrate (DOAR data, categoria si produsul — sumele, cantitatile si preturile NU sunt trimise):\n" +
+          c
+            .map(function (e) {
+              return line([e.date, e.category, e.product]);
+            })
+            .join("\n");
+      } else if (id === "treemap") {
+        var map = getTreeMap();
+        var cells = Object.keys(map).map(function (k) {
+          var t = map[k] || {};
+          return line([
+            "pozitia " + k,
+            SPECIES[t.species] || t.species,
+            t.name,
+            t.status ? "stare " + t.status : "",
+            t.planted ? "plantat " + t.planted : "",
+            t.notes,
+          ]);
+        });
+        var trees = getTrees().map(function (t) {
+          return line([t.label, SPECIES[t.species] || t.species, t.status ? "stare " + t.status : "", t.planted ? "plantat " + t.planted : "", t.notes]);
+        });
+        out =
+          "Harta livezii (" + cells.length + " pozitii completate):\n" + cells.join("\n") +
+          (trees.length ? "\n\nPomi individuali cu note (" + trees.length + "):\n" + trees.join("\n") : "");
+      } else {
+        out = "Continutul afisat in modul:\n" + visibleText(id);
+      }
+    } catch (e) {
+      out = "Continutul afisat in modul:\n" + visibleText(id);
+    }
+    return stripMoney(out).substring(0, MAX_CONTEXT);
+  }
+
+  function load(id) {
+    try {
+      var a = JSON.parse(localStorage.getItem(KEY_PREFIX + id) || "[]");
+      return Array.isArray(a) ? a : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function save(id, msgs) {
+    try {
+      localStorage.setItem(KEY_PREFIX + id, JSON.stringify(msgs.slice(-MAX_SAVED)));
+    } catch (e) {
+      // spatiu plin: pastram doar ultimele 10
+      try {
+        localStorage.setItem(KEY_PREFIX + id, JSON.stringify(msgs.slice(-10)));
+      } catch (e2) {}
+    }
+  }
+
+  function ensureChatModal() {
+    var ov = document.getElementById("modal-ai-modul");
+    if (ov) return ov;
+    ov = document.createElement("div");
+    ov.id = "modal-ai-modul";
+    ov.className = "modal-overlay";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.innerHTML =
+      '<div class="modal" style="max-height:92vh;display:flex;flex-direction:column;">' +
+      '<div class="modal-header"><h2 id="aiModTitle" style="font-size:1.05rem;">💬 AI</h2>' +
+      '<button class="modal-close" aria-label="Închide" id="aiModClose">✕</button></div>' +
+      '<div class="modal-body" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;">' +
+      '<div id="aiModInfo" style="font-size:0.78rem;color:var(--text-dim);"></div>' +
+      '<div id="aiModMsgs" style="flex:1;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>' +
+      '<div id="aiModLoading" class="ai-load" style="display:none;"><div class="ai-load-spinner"></div> AI-ul se uită pe datele modulului…</div>' +
+      '<textarea id="aiModInput" rows="3" placeholder="Întreabă orice despre acest modul…" ' +
+      'style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);resize:vertical;"></textarea>' +
+      '<div style="display:flex;gap:8px;">' +
+      '<button class="btn btn-primary" id="aiModSend" style="flex:1;min-height:44px;">Trimite</button>' +
+      '<button class="btn btn-secondary" id="aiModNew" style="min-height:44px;">Conversație nouă</button>' +
+      "</div></div></div>";
+    document.body.appendChild(ov);
+    ov.addEventListener("click", function (e) {
+      if (e.target === ov) closeChat();
+    });
+    document.getElementById("aiModClose").addEventListener("click", closeChat);
+    document.getElementById("aiModSend").addEventListener("click", send);
+    document.getElementById("aiModNew").addEventListener("click", function () {
+      if (!current) return;
+      save(current, []);
+      render();
+      showToast("Conversație nouă începută.");
+    });
+    document.getElementById("aiModInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send();
+    });
+    return ov;
+  }
+
+  function bubble(m) {
+    var d = document.createElement("div");
+    if (m.role === "user") {
+      d.className = "chat-bubble-user";
+      d.textContent = m.content;
+    } else if (m.role === "error") {
+      d.className = "chat-bubble-err";
+      d.textContent = m.content;
+    } else {
+      d.className = "chat-bubble-ai";
+      d.innerHTML = sanitizeAI(m.content);
+      if (m.model) {
+        var s = document.createElement("div");
+        s.style.cssText = "font-size:0.7rem;color:var(--text-dim);margin-top:6px;";
+        s.textContent = "✓ " + m.model + (m.ts ? " • " + new Date(m.ts).toLocaleString("ro-RO") : "");
+        d.appendChild(s);
+      }
+    }
+    return d;
+  }
+
+  function render() {
+    var box = document.getElementById("aiModMsgs");
+    if (!box || !current) return;
+    box.innerHTML = "";
+    var msgs = load(current);
+    if (!msgs.length) {
+      var hint = document.createElement("div");
+      hint.style.cssText = "font-size:0.85rem;color:var(--text-dim);padding:8px;";
+      hint.textContent =
+        "AI-ul vede datele acestui modul" +
+        (current === "costs" ? " (doar categorii și produse — fără sume)" : "") +
+        ". Conversația rămâne salvată pe telefon.";
+      box.appendChild(hint);
+    }
+    msgs.forEach(function (m) {
+      box.appendChild(bubble(m));
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function openChat(id) {
+    current = id;
+    var ov = ensureChatModal();
+    document.getElementById("aiModTitle").textContent = "💬 AI · " + moduleLabel(id);
+    document.getElementById("aiModInfo").textContent =
+      "Limită: 10 întrebări pe minut. Fără internet nu merge.";
+    document.getElementById("aiModLoading").style.display = "none";
+    render();
+    ov.classList.add("open");
+    document.body.style.overflow = "hidden";
+    setTimeout(function () {
+      var inp = document.getElementById("aiModInput");
+      if (inp) inp.focus();
+    }, 100);
+    logActivity("UI", "modal-open", "ai-modul", id);
+  }
+
+  function closeChat() {
+    var ov = document.getElementById("modal-ai-modul");
+    if (ov) ov.classList.remove("open");
+    // fereastra modulului de dedesubt ramane deschisa → pastram blocarea scroll-ului
+    if (!document.querySelector(".modal-overlay.open")) document.body.style.overflow = "";
+  }
+
+  async function send() {
+    var inp = document.getElementById("aiModInput");
+    var q = (inp.value || "").trim();
+    if (!q || busy || !current) return;
+    if (!navigator.onLine) {
+      showToast("Fără internet — AI-ul nu e disponibil acum.", "warning");
+      return;
+    }
+    var id = current;
+    var msgs = load(id);
+    var history = msgs
+      .filter(function (m) {
+        return m.role === "user" || m.role === "assistant";
+      })
+      .slice(-8)
+      .map(function (m) {
+        return { role: m.role, content: String(m.content).substring(0, 1500) };
+      });
+    msgs.push({ role: "user", content: q, ts: Date.now() });
+    save(id, msgs);
+    inp.value = "";
+    render();
+    busy = true;
+    document.getElementById("aiModLoading").style.display = "block";
+    var t0 = Date.now();
+    try {
+      var res = await authFetch(
+        "/api/ask",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: q,
+            module: id,
+            context: buildContext(id),
+            history: history,
+          }),
+        },
+        65000,
+      );
+      var data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Eroare server (" + res.status + ")");
+      msgs = load(id);
+      msgs.push({ role: "assistant", content: data.answer || "", model: data._model || "", ts: Date.now() });
+      save(id, msgs);
+      if (data._fallback) showAiFallback(data._fallbackModel || "rezervă", data._fallbackReason);
+      livadaLog("AI", "modul-" + id, data._fallback ? "FALLBACK" : "OK", data._model || "?", Date.now() - t0);
+    } catch (e) {
+      msgs = load(id);
+      msgs.push({
+        role: "error",
+        content: e.name === "AbortError" ? "Răspuns prea lent. Încearcă din nou." : "Eroare: " + e.message,
+        ts: Date.now(),
+      });
+      save(id, msgs);
+      livadaLog("AI", "modul-" + id, "ERR", e.message, Date.now() - t0);
+    } finally {
+      busy = false;
+      document.getElementById("aiModLoading").style.display = "none";
+      if (current === id) render();
+    }
+  }
+
+  // Butonul 💬 AI in antetul ferestrei fiecarui modul (inclusiv ferestrele create din JS)
+  function addButton(ov) {
+    var id = ov.id.replace(/^modal-/, "");
+    if (MODULE_IDS.indexOf(id) === -1 || ov.querySelector(".ai-mod-btn")) return;
+    var header = ov.querySelector(".modal-header");
+    if (!header) return;
+    var b = document.createElement("button");
+    b.className = "btn btn-secondary ai-mod-btn";
+    b.type = "button";
+    b.textContent = "💬 AI";
+    b.setAttribute("aria-label", "Întreabă AI despre acest modul");
+    b.title = "Întreabă AI despre acest modul";
+    b.style.cssText = "margin-left:auto;margin-right:8px;min-height:44px;padding:6px 12px;font-size:0.9rem;flex-shrink:0;";
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      openChat(id);
+    });
+    var close = header.querySelector(".modal-close");
+    header.insertBefore(b, close || null);
+  }
+
+  function scan() {
+    MODULE_IDS.forEach(function (id) {
+      var ov = document.getElementById("modal-" + id);
+      if (ov) addButton(ov);
+    });
+  }
+  scan();
+  // Ferestrele create mai tarziu (ex. Checklist) primesc butonul cand apar in pagina
+  new MutationObserver(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].addedNodes && list[i].addedNodes.length) {
+        scan();
+        return;
+      }
+    }
+  }).observe(document.body, { childList: true });
+
+  window.LivadaAiModul = { open: openChat, context: buildContext, modules: MODULE_IDS.slice() };
+})();

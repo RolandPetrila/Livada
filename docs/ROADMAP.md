@@ -21,9 +21,9 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
 | P1 | 1 + 11 (audit) |
-| P2 | 12 + 16 (audit) |
+| P2 | 12 + 15 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **34 + 36 = 70** deschise (5 P0 + AU-5-1, AU-5-2, OPS-1 inchise 2026-12-02) |
+| **Total** | **34 + 35 = 69** deschise (5 P0 + AU-5-1, AU-5-2, AU-5-3, OPS-1 inchise 2026-12-02) |
 
 ---
 
@@ -106,7 +106,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
 | AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
 | AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |
-| AU-5-3 | Ping saptamanal de 1 token pe furnizorii AI (panoul devine verde fals dupa 14 zile) | P2 | M | `api/_quota.js:23` |
 | AU-5-4 | Contabilitate cote: contor Plant.id total, nu zilnic (`gemini_lite2` separat — FACUT 2026-12-02) | P2 | S | `api/_quota.js` |
 | AU-6-5 | Sincronizare pomi / stoc / costuri (modelul Marcajelor) | P2 | M | `public/app.js:7740, 8312, 8740` |
 | AU-7-1 | Precache `/`, `/app.js`, DOMPurify la instalarea SW (offline dupa prima vizita) | P2 | S | `public/sw.js:19-24` |
