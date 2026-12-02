@@ -88,7 +88,7 @@ async function fetchYrnoMin() {
     const res = await fetch(
       `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${LAT}&lon=${LON}`,
       {
-        headers: { "User-Agent": "LivadaMea/2.0 (petrilarolly@gmail.com)" },
+        headers: { "User-Agent": "LivadaMea/2.0 +https://livada-mea-psi.vercel.app" },
         signal: ctrl.signal,
       },
     );
@@ -877,9 +877,10 @@ export default async function handler(req) {
         droughtAlert.active && droughtAlert,
       ].filter(Boolean);
       if (activeAlerts.length > 0) {
-        const origin = req.headers?.get?.("host")
-          ? `https://${req.headers.get("host")}`
-          : "https://livada-mea-psi.vercel.app";
+        // Origine HARDCODATA (ca in meteo-refresh): Vercel Cron cheama URL-ul unic al
+        // deployment-ului, protejat de Vercel Authentication (302 spre login) → push-broadcast
+        // nu era atins niciodata din cron. Plus: CRON_SECRET nu pleaca spre un Host derivat.
+        const origin = "https://livada-mea-psi.vercel.app";
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 4000);
         await fetch(`${origin}/api/push-broadcast`, {

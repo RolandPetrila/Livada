@@ -70,7 +70,7 @@ export default async function handler(req, res) {
   const vapidPub = process.env.VAPID_PUBLIC_KEY;
   const vapidPriv = process.env.VAPID_PRIVATE_KEY;
   const vapidContact =
-    process.env.VAPID_CONTACT || "mailto:petrilarolly@gmail.com";
+    process.env.VAPID_CONTACT || "https://livada-mea-psi.vercel.app";
   if (!vapidPub || !vapidPriv) {
     res.status(503).json({
       error: "VAPID_PUBLIC_KEY sau VAPID_PRIVATE_KEY lipsesc in env vars",
