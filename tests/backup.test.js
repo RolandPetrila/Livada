@@ -137,3 +137,122 @@ describe("backup → restaurare (dus-intors)", () => {
     expect(pickRestorable("text")).toEqual([]);
   });
 });
+
+// Functiile REALE backupData / restoreData (de la markerul BACKUP-KEYS:start pana la sectiunea
+// urmatoare), rulate cu browser-ul simulat: FileReader, confirm, alert, location, Blob, document.
+function loadUi(storageObj, { confirmAnswer = true, failOn = [] } = {}) {
+  const start = APP.indexOf("// BACKUP-KEYS:start");
+  const end = APP.indexOf("// ====== CHECKLIST PRE-STROPIRE");
+  if (start < 0 || end < start) throw new Error("Sectiunea backup lipseste din app.js");
+  const storage = fakeStorage(storageObj);
+  const realSet = storage.setItem;
+  storage.setItem = (k, v) => {
+    if (failOn.includes(k)) {
+      const e = new Error("QuotaExceededError");
+      e.name = "QuotaExceededError";
+      throw e;
+    }
+    return realSet(k, v);
+  };
+  const calls = { alerts: [], confirms: [], reloads: 0, logs: [], downloads: [] };
+  const ctx = {
+    localStorage: storage,
+    alert: (m) => calls.alerts.push(m),
+    confirm: (m) => (calls.confirms.push(m), confirmAnswer),
+    location: { reload: () => calls.reloads++ },
+    livadaLog: (...a) => calls.logs.push(a),
+    getJurnalEntries: () => JSON.parse(storage.getItem("livada-jurnal") || "[]"),
+    todayLocal: () => "2026-12-03",
+    JSON,
+    Date,
+    String,
+    Object,
+    Array,
+    Blob: class {
+      constructor(parts) {
+        this.text = parts.join("");
+      }
+    },
+    URL: { createObjectURL: (b) => (calls.downloads.push(b.text), "blob:x"), revokeObjectURL() {} },
+    document: { createElement: () => ({ click() {} }), getElementById: () => null },
+    FileReader: class {
+      readAsText(file) {
+        this.onload({ target: { result: file.text } });
+      }
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(APP.slice(start, end), ctx);
+  const restore = (text) => {
+    const input = { files: [{ text }], value: "x" };
+    ctx.restoreData(input);
+    return input;
+  };
+  return { ctx, storage, calls, restore };
+}
+
+describe("backupData / restoreData (codul real din app.js)", () => {
+  it("backupData descarca doar cheile din lista", () => {
+    const { ctx, calls } = loadUi(PHONE);
+    ctx.backupData();
+    expect(Object.keys(JSON.parse(calls.downloads[0])).sort()).toEqual([...INCLUSE].sort());
+  });
+
+  it("restaurare dintr-un backup nou → toate datele, mesaj de succes, reload", () => {
+    const { ctx, calls: c1 } = loadUi(PHONE);
+    ctx.backupData();
+    const ui = loadUi({});
+    const input = ui.restore(c1.downloads[0]);
+    for (const k of INCLUSE) expect(ui.storage.getItem(k), k).toBe(PHONE[k]);
+    expect(ui.calls.alerts[0]).toMatch(/Restaurare complet/);
+    expect(ui.calls.reloads).toBe(1);
+    expect(ui.storage.getItem("livada-last-backup")).toMatch(/^\d+$/);
+    expect(ui.storage.getItem("livada-entries-at-backup")).toBe("1");
+    expect(input.value).toBe(""); // acelasi fisier poate fi ales din nou
+  });
+
+  it("fisier vechi (toate cheile livada-*) → pomii si stocul revin, cache-urile nu", () => {
+    const vechi = { ...PHONE };
+    delete vechi["livada-api-token"];
+    const ui = loadUi({});
+    ui.restore(JSON.stringify(vechi));
+    expect(ui.storage.getItem("livada-trees")).toBe(PHONE["livada-trees"]);
+    expect(ui.storage.getItem("livada-stoc-produse")).toBe(PHONE["livada-stoc-produse"]);
+    expect(ui.storage.getItem("livada-marcaje-pending")).toBeNull();
+    expect(ui.storage.getItem("livada-last-sync")).toBeNull();
+    expect(ui.storage.getItem("livada:log")).toBeNull();
+  });
+
+  it("JSON stricat → mesaj de eroare, nimic scris, fara reload", () => {
+    const ui = loadUi({ "livada-trees": "[]" });
+    ui.restore("{nu e json");
+    expect(ui.calls.alerts[0]).toMatch(/JSON stricat/);
+    expect(ui.calls.confirms).toHaveLength(0);
+    expect(ui.calls.reloads).toBe(0);
+    expect(ui.storage.getItem("livada-trees")).toBe("[]");
+  });
+
+  it("fisier fara date Livada → mesaj, fara confirmare", () => {
+    const ui = loadUi({});
+    ui.restore(JSON.stringify({ altceva: "x" }));
+    expect(ui.calls.alerts[0]).toMatch(/nu con/);
+    expect(ui.calls.confirms).toHaveLength(0);
+  });
+
+  it("utilizatorul refuza confirmarea → nimic scris", () => {
+    const ui = loadUi({}, { confirmAnswer: false });
+    ui.restore(JSON.stringify({ "livada-trees": "[1]" }));
+    expect(ui.storage.getItem("livada-trees")).toBeNull();
+    expect(ui.calls.reloads).toBe(0);
+  });
+
+  it("memorie plina la o cheie → restul se scriu, mesaj de restaurare partiala, reload", () => {
+    const ui = loadUi({}, { failOn: ["livada-trees"] });
+    ui.restore(JSON.stringify({ "livada-trees": "[1]", "livada-theme": "dark" }));
+    expect(ui.storage.getItem("livada-theme")).toBe("dark");
+    expect(ui.calls.alerts[0]).toMatch(/parțial/);
+    expect(ui.calls.alerts[0]).toContain("livada-trees");
+    expect(ui.calls.logs[0]).toEqual(["Backup", "restaurare", "PARTIAL", "1/2"]);
+    expect(ui.calls.reloads).toBe(1);
+  });
+});

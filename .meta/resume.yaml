@@ -8,7 +8,7 @@ meta:
 
 current_event:
   data: "2026-12-03"
-  rezumat: "P1 AU-6-4 (restaurare backup completa, lista unica BACKUP_KEYS), AU-10-1 (minificatorul pastreaza spatiile din calc(); scripts/minify-lib.js testat), AU-11-1 (CI pe toate branch-urile + helper tests/helpers/upstash.js = deserializarea reala) livrate: e6c6591 pe branch p1-backup-minify-ci, merge in main, 368 teste."
+  rezumat: "P1 AU-6-4 (restaurare backup completa, lista unica BACKUP_KEYS), AU-10-1 (minificatorul pastreaza spatiile din calc(); scripts/minify-lib.js testat), AU-11-1 (CI pe toate branch-urile + helper tests/helpers/upstash.js = deserializarea reala) livrate: e6c6591, merge 253aa27 in main (prod verificat), 375 teste."
   urmeaza: "P1 ramase din docs/ROADMAP.md: AU-6-3 (sincronizare jurnal doar diferenta), AU-9-4 (microfon — cere confirmare vercel.json), AU-3-2 (tab-uri A–H invechite), V4-E3; AU-3-1 cere decizia lui Roland. De confirmat de Roland: restaurare reala dintr-un backup vechi pe telefon."
   reluare: "docs/CHANGELOG.md (randul 2026-12-03) + ISSUES.md jurnal #15"
 
