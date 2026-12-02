@@ -1,0 +1,46 @@
+# decisions.yaml - INDEX al deciziilor confirmate (MANUAL)
+# Doar titlu + data + unde e detaliul. Textul complet NU se copiaza aici (lectia L2: aceeasi decizie
+# scrisa in 3 locuri = contradictii). Detaliile sunt in memorie (sursa) si in jurnalul planului.
+meta:
+  schema_version: "1.0"
+  updated_at: "2026-12-02"
+  grupuri:
+    - "N - Mediul nativ Claude Code"
+    - "A - Arhitectura si runtime"
+    - "R - Reguli de produs (cost, UX, securitate)"
+    - "M - Meteo si alerte"
+    - "I - AI"
+    - "C - Continut"
+    - "P - Proces / restructurare"
+
+N:
+  N01:
+    titlu: "Mediul nativ instalat cu /nativ v1.0.1 (mod cod)"
+    data: "2026-12-02"
+    sursa: ".claude/nativ.json + .claude/nativ.lock.json"
+
+A:
+  A01: { titlu: "Un singur HTML + rute Vercel", data: "2026-03-27", sursa: "docs/decisions/001_arhitectura-single-html-vercel.md" }
+  A02: { titlu: "Redis Upstash + Vercel Blob", data: "2026-03-27", sursa: "docs/decisions/006_redis-upstash-si-vercel-blob.md" }
+  A03: { titlu: "Edge Runtime obligatoriu (fara maxDuration > 10)", data: "2026-04", sursa: "docs/decisions/007_edge-runtime-obligatoriu.md; memory/feedback_edge_runtime.md" }
+  A04: { titlu: "photos.js pe Node cu export default { fetch }", data: "2026-06-24", sursa: "docs/decisions/008_photos-node-runtime-export-fetch.md; memory/project_photos_504_timeout_20260623.md" }
+  A05: { titlu: "Build: minificare HTML + node --check; npm run build doar pe Vercel", data: "2026-04-15", sursa: "docs/decisions/018_build-minificare-gate-node-check.md" }
+  A06: { titlu: "PWA: actualizare automata prin controllerchange", data: "2026-06-24", sursa: "docs/decisions/019_pwa-actualizare-automata.md" }
+R:
+  R01: { titlu: "Zero costuri — doar servicii gratuite permanent", data: "2026-03-27", sursa: "docs/decisions/002_zero-costuri-doar-servicii-gratuite.md; memory/feedback_free_services_only.md" }
+  R02: { titlu: "Android-first, offline-first, romana 100%", data: "2026-03-27", sursa: "docs/decisions/003_ux-android-offline-romana.md" }
+  R03: { titlu: "Fara token/parola pe API (F5.1)", data: "2026-04-11", sursa: "docs/decisions/009_fara-token-api-ux-peste-defense-in-depth.md; memory/feedback_ux_over_defense_in_depth.md" }
+  R04: { titlu: "CSP unsafe-inline amanat (H1)", data: "2026-04-11", sursa: "docs/decisions/011_csp-unsafe-inline-amanat-h1.md" }
+M:
+  M01: { titlu: "CRON_SECRET sincronizat Vercel + GitHub", data: "2026-04-14", sursa: "docs/decisions/012_cron-secret-sincronizat-vercel-github.md" }
+  M02: { titlu: "12 Vercel Cron; GitHub orar dezactivat", data: "2026-10-27", sursa: "docs/decisions/013_cron-meteo-12-vercel-github-orar-dezactivat.md" }
+  M03: { titlu: "Praguri inghet 3,5 °C / −10 °C", data: "2026-04-22", sursa: "docs/decisions/014_praguri-inghet-sezoniere.md; memory/project_frost_logic_20260422.md" }
+  M04: { titlu: "Coordonate livada + microclimat", data: "2026-04-12", sursa: "docs/decisions/015_coordonate-livada-microclimat.md" }
+I:
+  I01: { titlu: "Modele AI: sursa unica MODELS in _ai.js + lanturi", data: "2026-10-27", sursa: "docs/decisions/016_modele-ai-sursa-unica-si-lanturi.md; memory/project_ai_remediere_20261027.md" }
+C:
+  C01: { titlu: "Continut A–Z: cercetare Claude Code + Gemini I–Z", data: "2026-03-27", sursa: "docs/decisions/017_continut-specii-cercetare.md" }
+  C02: { titlu: "Roland.md = cerintele originale C1–C5", data: "2026-10-27", sursa: "docs/decisions/020_roland-md-cerinte-originale.md" }
+P:
+  P01: { titlu: "Restructurare 2026-12 (D1–D10): curatenie, meniu ☰, Marcaje, /nativ", data: "2026-12-02", sursa: "docs/decisions/023_restructurare-2026-12.md" }
+  P02: { titlu: "Lista completa a deciziilor", data: "2026-12-02", sursa: "docs/decisions/README.md" }

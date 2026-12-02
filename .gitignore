@@ -33,3 +33,9 @@ Gemini_Documentatie/
 # Exceptii — iconite PWA raman tracked
 !public/icon-192.png
 !public/icon-512.png
+
+# >>> nativ (adaugat de /nativ - nu edita intre marcaje)
+.meta/status.yaml
+.meta/sitemap.yaml
+.meta/dependencies.yaml
+# <<< nativ

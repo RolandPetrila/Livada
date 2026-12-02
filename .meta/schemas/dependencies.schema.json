@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": ".meta/dependencies.yaml",
+  "type": "object",
+  "required": [
+    "meta",
+    "verificari"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "generated_at",
+        "generator"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "generator": {
+          "type": "string"
+        }
+      }
+    },
+    "verificari": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "nume",
+          "nivel",
+          "stare",
+          "rol"
+        ],
+        "properties": {
+          "nume": {
+            "type": "string"
+          },
+          "nivel": {
+            "type": "string"
+          },
+          "stare": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string"
+          },
+          "remediere": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

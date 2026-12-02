@@ -1,0 +1,34 @@
+# profile.yaml - tipul proiectului si adaptarile mediului nativ (MANUAL)
+# Creat de /nativ v1.0.1 la 2026-12-02. Se modifica doar la o decizie noua de structura;
+# motivele sunt in .meta/decisions.yaml. Blueprint teoretic: Native Workspace v2 (varianta adaptata).
+meta:
+  schema_version: "1.0"
+  detected_at: "2026-12-02"
+  updated_at: "2026-12-02"
+
+project_type:
+  primary: "?"      # D = documentatie; la cod Claude completeaza varianta potrivita
+  mod_nativ: "cod"           # documente / cod / mixt (decide harta si inbox-ul)
+  composition: []
+  confidence: 0.7
+
+detection:
+  evidence:
+    - "Manifeste: package.json"
+    - "Fisiere: 129 (cod 51, documente/media 2)"
+    - "In afara Google Drive"
+    - "Repo git"
+  inferred_stack: "git + cod (de detaliat de Claude) + scripturi Python (python -I) + hook-uri Claude Code"
+
+adaptations:
+  sources_inbox: ""
+  work_zone: ".claude-outputs/"
+  archive: ""
+  sitemap_generator: ".claude/scripts/genereaza_harta.py"
+  status_generator: ".claude/scripts/sincronizeaza_meta.py"
+  deps_check: ".claude/scripts/verifica_dependinte.py"
+  memory_snapshot: ""
+  memory_source: "~/.claude/projects/C--Proiecte-Livada/memory/"
+  not_applicable:
+    - "verify-mcp.ps1 / gardian blocant la pornire (lectia L3)"
+    - "hook PostToolUse (overhead, P14)"
