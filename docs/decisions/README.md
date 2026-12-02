@@ -26,3 +26,4 @@
 | [020](020_roland-md-cerinte-originale.md) | Roland.md pastreaza cerintele originale C1–C5 | ACTIVA | 2026-10-27 |
 | [021](021_meteo-open-meteo-fara-cheie.md) | Meteo: Open-Meteo (fara cheie) + Yr.no secundar | ACTIVA | 2026-03-28 |
 | [022](022_mod-lucru-autonom-si-multi-terminal.md) | Mod de lucru: executie autonoma; sistemul multi-terminal T1/T2/T3 | INLOCUITA | 2026-03-27 |
+| [023](023_restructurare-2026-12.md) | Restructurare 2026-12: curatenie, meniu ☰, Marcaje, /nativ (D1–D10) | ACTIVA | 2026-12-02 |
