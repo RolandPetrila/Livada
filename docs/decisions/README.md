@@ -1,6 +1,6 @@
 # Decizii (ADR) — Livada Mea Dashboard
 
-> Format: Context · Decizie · Alternative respinse · Consecinte · Data · Sursa. Extrase 2026-12-02 din `PLAN_DECISIONS.md`, „Decizii inchise” din `CLAUDE.md`, `ISSUES.md` si memoria proiectului.
+> Format: Context · Decizie · Alternative respinse · Consecinte · Data · Sursa. Extrase 2026-12-02 din `PLAN_DECISIONS.md`, „Decizii inchise” din `CLAUDE.md`, `ISSUES.md` si memoria proiectului. Caile `99_Plan_vs_Audit/...` citate in sectiunile „Sursa” sunt istorice: fisierele se gasesc in git la tag-ul `pre-restructurare-2026-12` (`git show pre-restructurare-2026-12:99_Plan_vs_Audit/<fisier>`).
 
 | # | Decizie | Status | Data |
 |---|---|---|---|
