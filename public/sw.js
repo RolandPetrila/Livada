@@ -9,21 +9,47 @@
 const BUILD_DATE = "20260423";
 const STATIC_CACHE = "livada-static-" + BUILD_DATE;
 const FONT_CACHE = "livada-fonts-v1";
+// AU-3-1: sectiunile I–Y ale speciilor (public/specii/*.html), cache separat pe versiunea
+// continutului → nu se re-descarca la fiecare deploy, doar cand se schimba textele.
+// SPECII:start (generat de scripts/md_to_html.py --fragmente; nu edita manual)
+const SPECII_VERSION = "d280c0929498";
+const SPECII_FILES = ["/specii/cires.html", "/specii/visin.html", "/specii/cais.html", "/specii/piersic.html", "/specii/prun.html", "/specii/migdal.html", "/specii/par-clapp.html", "/specii/par-williams.html", "/specii/par-hosui.html", "/specii/par-napoca.html", "/specii/mar-florina.html", "/specii/mar-golden.html", "/specii/zmeur.html", "/specii/zmeur-galben.html", "/specii/mur.html", "/specii/mur-copac.html", "/specii/afin.html", "/specii/alun.html", "/specii/rodiu.html", "/specii/kaki.html"];
+// SPECII:end
+const SPECII_CACHE = "livada-specii-" + SPECII_VERSION;
+const SPECII_MARKER = "<!--livada-iy:";
 
-// === INSTALL: cache DOAR assets statice (NU HTML) ===
+// Pune fragmentele I–Y in memoria offline. Sarit daca versiunea curenta e deja completa
+// (deploy-urile fara schimbari de text nu re-descarca nimic). Esec = ne-fatal: fragmentul
+// se mai poate lua la cerere, online.
+function precacheSpecii() {
+  if (!SPECII_VERSION || !SPECII_FILES.length) return Promise.resolve();
+  return caches
+    .open(SPECII_CACHE)
+    .then((cache) =>
+      cache.keys().then((keys) => {
+        if (keys.length >= SPECII_FILES.length) return;
+        return cache.addAll(SPECII_FILES);
+      }),
+    )
+    .catch(() => {});
+}
+
+// === INSTALL: assets statice + fragmentele I–Y (NU HTML-ul principal) ===
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) =>
-        cache.addAll([
-          "/icon.svg",
-          "/icon-192.png",
-          "/icon-512.png",
-          "/manifest.json",
-        ]),
-      )
-      .then(() => self.skipWaiting()),
+    Promise.all([
+      caches
+        .open(STATIC_CACHE)
+        .then((cache) =>
+          cache.addAll([
+            "/icon.svg",
+            "/icon-192.png",
+            "/icon-512.png",
+            "/manifest.json",
+          ]),
+        ),
+      precacheSpecii(),
+    ]).then(() => self.skipWaiting()),
   );
 });
 
@@ -35,7 +61,9 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== STATIC_CACHE && k !== FONT_CACHE)
+            .filter(
+              (k) => k !== STATIC_CACHE && k !== FONT_CACHE && k !== SPECII_CACHE,
+            )
             .map((k) => caches.delete(k)),
         ),
       )
@@ -91,6 +119,38 @@ self.addEventListener("fetch", (event) => {
       caches
         .match(event.request)
         .then((cached) => cached || fetch(event.request)),
+    );
+    return;
+  }
+
+  // Sectiunile I–Y (AU-3-1) — cache-first din memoria offline; lipsa → retea + salvare.
+  // Raspunsul se salveaza doar daca e fragmentul real (rewrite-ul Vercel ar da index.html cu 200).
+  if (new URL(url).pathname.startsWith("/specii/")) {
+    event.respondWith(
+      caches.open(SPECII_CACHE).then((cache) =>
+        cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request)
+            .then((response) => {
+              if (!response.ok) return response;
+              return response
+                .clone()
+                .text()
+                .then((t) => {
+                  if (t.startsWith(SPECII_MARKER))
+                    cache.put(event.request, response.clone());
+                  return response;
+                });
+            })
+            .catch(
+              () =>
+                new Response("offline", {
+                  status: 503,
+                  headers: { "Content-Type": "text/plain" },
+                }),
+            );
+        }),
+      ),
     );
     return;
   }

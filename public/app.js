@@ -2831,6 +2831,100 @@ const SPECIES = {
 let activeSpeciesId = "plan-livada";
 
 // ====== INJECT SPECIES TOOLS ======
+// ====== AU-3-1: SECTIUNILE I–Y LA CERERE (decizia Roland 2026-12-03, ADR 024) ======
+// Fiecare specie are public/specii/<tab>.html (generat: python -I scripts/md_to_html.py --fragmente).
+// La finalul tab-ului apare un bloc „Mai mult”; apasat → fragmentul se incarca (din memoria offline
+// a service worker-ului daca exista, altfel din retea). Continutul e al nostru (static, escapat la
+// generare), nu de la utilizator/AI.
+// SPECII-IY:start
+var SPECII_IY_TABS = [
+  "cires",
+  "visin",
+  "cais",
+  "piersic",
+  "prun",
+  "migdal",
+  "par-clapp",
+  "par-williams",
+  "par-hosui",
+  "par-napoca",
+  "mar-florina",
+  "mar-golden",
+  "zmeur",
+  "zmeur-galben",
+  "mur",
+  "mur-copac",
+  "afin",
+  "alun",
+  "rodiu",
+  "kaki",
+];
+// Rewrite-ul Vercel intoarce index.html (200) pentru un fisier lipsa → verificam markerul.
+function isSpeciiFragment(text, tabId) {
+  return (
+    typeof text === "string" && text.indexOf("<!--livada-iy:" + tabId + "-->") === 0
+  );
+}
+// SPECII-IY:end
+function ensureSpeciiIY(tabId) {
+  if (SPECII_IY_TABS.indexOf(tabId) === -1) return;
+  var tab = document.getElementById(tabId);
+  if (!tab || tab.querySelector(".iy-block")) return;
+  var block = document.createElement("div");
+  block.className = "iy-block";
+  block.innerHTML =
+    '<div class="section"><h2 class="section-title" style="cursor:default">📚 Mai mult: secțiunile I–Y</h2>' +
+    '<div class="section-body"><p style="color:var(--text-dim)">Irigare, polenizare, recoltare, rentabilitate, fenologie Nădlac, sol, climă, asocieri, echipamente, procesare, vânzare, faună, plan multianual, extreme, tradiții, furnizori.</p>' +
+    '<button type="button" class="btn btn-primary iy-load">Arată secțiunile I–Y</button>' +
+    '<p class="iy-status" role="status" style="color:var(--text-dim)"></p></div></div>' +
+    '<div class="iy-content"></div>';
+  tab.appendChild(block);
+  block.querySelector(".iy-load").addEventListener("click", function () {
+    loadSpeciiIY(tabId, block);
+  });
+}
+function loadSpeciiIY(tabId, block) {
+  var btn = block.querySelector(".iy-load");
+  var status = block.querySelector(".iy-status");
+  btn.disabled = true;
+  status.textContent = "Se încarcă…";
+  var t0 = Date.now();
+  fetch("/specii/" + tabId + ".html")
+    .then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.text();
+    })
+    .then(function (text) {
+      if (!isSpeciiFragment(text, tabId)) throw new Error("fragment invalid");
+      var content = block.querySelector(".iy-content");
+      content.innerHTML = text;
+      content.querySelectorAll(".section-title").forEach(function (title) {
+        title.addEventListener("click", function () {
+          title.classList.toggle("collapsed");
+          var body = title.nextElementSibling;
+          if (body && body.classList.contains("section-body"))
+            body.classList.toggle("collapsed");
+        });
+      });
+      btn.style.display = "none";
+      status.textContent =
+        content.querySelectorAll(".section-title").length +
+        " secțiuni — apasă pe titlu ca să deschizi.";
+      livadaLog("SPECII", "iy-" + tabId, "OK", "", Date.now() - t0);
+      try {
+        if (searchInput.value.trim().length >= 2)
+          highlightInActiveTab(searchInput.value.trim());
+      } catch (e) {}
+    })
+    .catch(function (e) {
+      btn.disabled = false;
+      status.textContent = navigator.onLine
+        ? "Nu s-au putut încărca. Încearcă din nou."
+        : "Ești offline, iar secțiunile nu sunt încă salvate pe telefon. Deschide aplicația o dată cu internet.";
+      livadaLog("SPECII", "iy-" + tabId, "FAIL", e.message);
+    });
+}
+
 function injectSpeciesTools(tabId) {
   const prev = document.getElementById("sp-tools-section");
   if (prev) prev.remove();
@@ -2844,6 +2938,11 @@ function injectSpeciesTools(tabId) {
     return;
   }
   if (!SPECIES[tabId]) return;
+  try {
+    ensureSpeciiIY(tabId);
+  } catch (e) {
+    livadaLog("ERR", "specii-iy", "FAIL", e.message);
+  }
 
   const tc = document.getElementById(tabId);
   if (!tc) return;

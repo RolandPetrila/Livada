@@ -20,10 +20,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | Prioritate | Itemi |
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
-| P1 | 1 + 4 (audit) |
+| P1 | 1 + 1 (audit) |
 | P2 | 12 + 15 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **34 + 28 = 62** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1 inchise 2026-12-03) |
+| **Total** | **34 + 25 = 59** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1 inchise 2026-12-03) |
 
 ---
 
@@ -92,10 +92,7 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | P | Efort | Dovada |
 |---|---|---|---|---|
-| AU-3-1 | Sectiunile I–Y nu sunt in aplicatie (doar in `content/*.md`); decizie Roland: inline pliat vs incarcare la cerere | P1 | L | 20/20 tab-uri doar A–H |
-| AU-3-2 | Tab-urile A–H invechite la 11 specii; `md_to_html.py` recunoaste doar A–G si 6 specii | P1 | M | `scripts/md_to_html.py:74, 204-211` |
-| AU-9-4 | Microfonul blocat de `Permissions-Policy: microphone=()` → dictarea vocala (de testat pe telefon; schimbarea `vercel.json` cere confirmare) | P1 | S | `vercel.json`; `public/app.js:7351` |
-| AU-6-3 | Sincronizare jurnal: doar diferenta (limita 100 KB atinsa la ~324 intrari) | P1 | M | `public/app.js:4433-4437` |
+| AU-3-2 | Tab-urile A–H invechite la 11 specii (generatorul stie acum toate cele 20 de specii si orice litere — `SPECII`, `letters`, `strict` din AU-3-1; ramane regenerarea A–H si inlocuirea in `index.html`, fara sa se piarda editarile manuale din tab-uri) | P1 | M | `scripts/md_to_html.py` (modul implicit = A–G, 6 specii) |
 | AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
 | AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
 | AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |
