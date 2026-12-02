@@ -113,10 +113,13 @@ export async function rateLimit(req, maxOverride) {
 
   try {
     const kv = Redis.fromEnv();
-    // Pipeline INCR + EXPIRE atomic — evita race condition TTL
+    // Pipeline INCR + EXPIRE NX: TTL-ul se pune DOAR la prima cerere din fereastra (fereastra
+    // fixa de 60 s). Inainte, EXPIRE fara NX prelungea TTL-ul la fiecare cerere → la trafic
+    // continuu contorul nu expira niciodata si ruta ramanea blocata cu 429 (AU-9-3).
+    // NX pe Upstash verificat 2026-12-02: a doua cerere → expire=0, TTL 58 (nu 60).
     const pipeline = kv.pipeline();
     pipeline.incr(key);
-    pipeline.expire(key, 60); // fereastra 60s
+    pipeline.expire(key, 60, "NX");
     // Timeout strict 1.5s — daca Redis lent, fallback in-memory
     const [count] = await Promise.race([
       pipeline.exec(),
