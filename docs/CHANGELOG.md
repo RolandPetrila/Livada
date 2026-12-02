@@ -25,6 +25,7 @@
 | 2026-10-27 | Remediere AI completa (modele retrase, diagnostic 504, cron) + ai-health + limite Gemini reale | `01eab00`, `b6640f6`, `f49d0c9`, `000802c`, `a902396` |
 | 2026-12-02 | Restructurare (ADR 023): arhiva zip, `docs/` (ROADMAP, ADR, CHANGELOG, audit), `CLAUDE.md` 26 KB → ~9 KB, meniu ☰, Marcaje, `/nativ` | branch `chore/restructurare-2026-12` |
 | 2026-12-02 | Reparate cele 5 P0 din auditul 2026-12: push catre telefoane (AU-8-1), notificari locale pe Android (AU-8-2), jurnalul pastreaza cost/pom/kg/specie (AU-6-1), jurnal nesuprascris la timeout Redis + copie zilnica 7 zile (AU-6-2), XSS stocat prin jurnal (AU-9-1) | branch `fix/p0-audit-2026-12` |
+| 2026-12-02 | Push din cron: `meteo-cron` chema `push-broadcast` pe Host-ul cererii (URL-ul unic al deployment-ului, protejat de Vercel Authentication → 302) — acum origine fixa `livada-mea-psi.vercel.app`. Dovada: cron 18:00 cu inghet activ → 0 chei `livada:push-sent:*`; aceeasi alerta prin `meteo-refresh` → cheie scrisa, 6 → 1 abonari (5 moarte curatate). Email scos din User-Agent met.no si din subiectul VAPID implicit | `fd8c5af` |
 
 ---
 
