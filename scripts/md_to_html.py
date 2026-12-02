@@ -323,6 +323,80 @@ def genereaza_fragmente(root, doar_verifica=False):
     return invechite
 
 
+# ---------- AU-3-2: sectiunile A–H din index.html generate din content/*.md ----------
+# Tab-urile ale caror A–H vin din generator (`--ah` le rescrie, `--verifica` le compara).
+# Celelalte 9 specii au A–H scris direct in index.html, ~95% identic cu MD (audit 2026-12) — nu se ating.
+# zmeur-galben: tab si MD de aceeasi lungime dar ~22% diferite → ramane manual pana la o decizie.
+AH_GENERATE = [
+    'migdal', 'par-clapp', 'par-williams', 'par-hosui', 'par-napoca',
+    'mar-florina', 'mar-golden', 'zmeur', 'mur', 'afin', 'alun',
+]
+LITERE_AH = 'ABCDEFGH'
+_TAB_RE = re.compile(r'<div class="tab-content" id="([^"]+)">')
+# litera + cifra optionala: Mar Florina avea C1/C2 ca sectiuni separate (in MD sunt ### sub C)
+_SEC_AH_RE = re.compile(r'<div class="section">\s*<h2 class="section-title[^"]*">\s*([A-H])\d?\.')
+
+
+def _div_end(text, start):
+    """Pozitia de dupa `</div>`-ul care inchide `<div` de la `start` (numara imbricarile)."""
+    depth = 0
+    for m in re.finditer(r'<div\b|</div>', text[start:]):
+        depth += 1 if m.group(0) != '</div>' else -1
+        if depth == 0:
+            return start + m.end()
+    raise SystemExit(f'EROARE: div neinchis la pozitia {start}')
+
+
+def inlocuieste_ah(html_text, tab_id, generated):
+    """Inlocuieste sectiunile A–H ale tab-ului cu `generated`; restul tab-ului ramane neatins."""
+    tabs = [(m.start(), m.group(1)) for m in _TAB_RE.finditer(html_text)]
+    idx = [t for _, t in tabs].index(tab_id)
+    t_start = tabs[idx][0]
+    t_end = _div_end(html_text, t_start)
+    region = html_text[t_start:t_end]
+    spans = []
+    for m in _SEC_AH_RE.finditer(region):
+        spans.append((m.start(), _div_end(region, m.start()), m.group(1)))
+    litere = ''.join(s[2] for s in spans)
+    if not spans or list(litere) != sorted(litere):
+        raise SystemExit(f'EROARE: {tab_id}: sectiuni A–H neasteptate ({litere})')
+    nl = '\r\n' if '\r\n' in html_text else '\n'
+    # fara randuri goale in bloc → regenerarea repetata da exact acelasi text (idempotent)
+    bloc = nl.join('        ' + ln for ln in generated.split('\n') if ln.strip())
+    out, pos = [], 0
+    for i, (a, b, _) in enumerate(spans):
+        out.append(region[pos:a])
+        if i == 0:
+            out.append(bloc.lstrip(' '))
+        else:
+            # sterge spatiile si rândurile goale ramase in locul sectiunii eliminate
+            out[-1] = out[-1].rstrip(' \t\r\n')
+        pos = b
+    out.append(region[pos:])
+    return html_text[:t_start] + ''.join(out) + html_text[t_end:]
+
+
+def genereaza_ah(root, doar_verifica=False):
+    """Rescrie A–H in public/index.html pentru tab-urile din AH_GENERATE (din content/*.md)."""
+    path = os.path.join(root, 'public', 'index.html')
+    with open(path, encoding='utf-8', newline='') as f:
+        original = f.read()
+    text = original
+    nume = {t: n for n, t in SPECII.items()}
+    for tab in AH_GENERATE:
+        with open(os.path.join(root, 'content', nume[tab] + '.md'), encoding='utf-8') as f:
+            md_text = f.read().replace('\r\n', '\n')
+        gen = md_to_html(md_text, tab, letters=LITERE_AH, strict=True, footer=False)
+        text = inlocuieste_ah(text, tab, gen)
+    if doar_verifica:
+        return [] if text == original else ['public/index.html (A–H: ' + ', '.join(AH_GENERATE) + ')']
+    if text != original:
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+    print(f'A–H regenerate: {len(AH_GENERATE)} tab-uri, index.html {len(original)} → {len(text)} caractere')
+    return []
+
+
 if __name__ == '__main__':
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
@@ -330,9 +404,12 @@ if __name__ == '__main__':
     if '--fragmente' in sys.argv:
         genereaza_fragmente(_root)
         sys.exit(0)
+    if '--ah' in sys.argv:
+        genereaza_ah(_root)
+        sys.exit(0)
     if '--verifica' in sys.argv:
-        # folosit de tests/specii-iy.test.js: iesire 1 daca fragmentele nu corespund cu content/*.md
-        stale = genereaza_fragmente(_root, doar_verifica=True)
+        # folosit de tests/specii-iy.test.js: iesire 1 daca fragmentele / A–H generate nu corespund cu content/*.md
+        stale = genereaza_fragmente(_root, doar_verifica=True) + genereaza_ah(_root, doar_verifica=True)
         for x in stale:
             print('INVECHIT:', x)
         sys.exit(1 if stale else 0)
