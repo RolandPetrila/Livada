@@ -8,9 +8,9 @@ meta:
 
 current_event:
   data: "2026-12-03"
-  rezumat: "P1 AU-6-4 (restaurare backup completa, lista unica BACKUP_KEYS), AU-10-1 (minificatorul pastreaza spatiile din calc(); scripts/minify-lib.js testat), AU-11-1 (CI pe toate branch-urile + helper tests/helpers/upstash.js = deserializarea reala) livrate: e6c6591, merge 253aa27 in main (prod verificat), 375 teste."
-  urmeaza: "P1 ramase din docs/ROADMAP.md: AU-6-3 (sincronizare jurnal doar diferenta), AU-9-4 (microfon — cere confirmare vercel.json), AU-3-2 (tab-uri A–H invechite), V4-E3; AU-3-1 cere decizia lui Roland. De confirmat de Roland: restaurare reala dintr-un backup vechi pe telefon."
-  reluare: "docs/CHANGELOG.md (randul 2026-12-03) + ISSUES.md jurnal #15"
+  rezumat: "Toate P1 din audit livrate in afara de AU-3-2: AU-6-4, AU-10-1, AU-11-1 (253aa27); AU-6-3 jurnal pe diferenta + AU-9-4 microfon (a61cc9e); AU-3-1 sectiunile I–Y la cerere + offline (ADR 024, public/specii/, md_to_html.py --fragmente). 412 teste."
+  urmeaza: "P1 ramase: AU-3-2 (regenerare A–H la 11 specii, fara sa se piarda editarile manuale), V4-E3 (calendar saptamanal). De confirmat de Roland pe telefon: restaurare dintr-un backup vechi; dictarea 🎤; „Arată secțiunile I–Y” + o specie in mod avion."
+  reluare: "docs/CHANGELOG.md (randurile 2026-12-03) + ISSUES.md jurnal #15 + docs/decisions/024"
 
 la_start_sesiune:
   - "Hook-ul SessionStart regenereaza automat .meta/ (si harta) - verifica liniile OK/META/DEPENDINTE din context"

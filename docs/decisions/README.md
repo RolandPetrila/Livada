@@ -27,3 +27,4 @@
 | [021](021_meteo-open-meteo-fara-cheie.md) | Meteo: Open-Meteo (fara cheie) + Yr.no secundar | ACTIVA | 2026-03-28 |
 | [022](022_mod-lucru-autonom-si-multi-terminal.md) | Mod de lucru: executie autonoma; sistemul multi-terminal T1/T2/T3 | INLOCUITA | 2026-03-27 |
 | [023](023_restructurare-2026-12.md) | Restructurare 2026-12: curatenie, meniu ☰, Marcaje, /nativ (D1–D10) | ACTIVA | 2026-12-02 |
+| [024](024_sectiuni-i-y-la-cerere.md) | Sectiunile I–Y: fragmente statice la cerere + memorie offline (amendeaza ADR 001) | ACTIVA | 2026-12-03 |

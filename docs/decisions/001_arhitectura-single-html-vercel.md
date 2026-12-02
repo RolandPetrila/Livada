@@ -19,5 +19,8 @@ GitHub Pages (doar static); fragmentarea `index.html` in componente, TypeScript,
 ## Consecinte
 Fisier mare (1,25 MB sursa, ~760 KB minificat) → minificator la build (ADR 018) si `content-visibility` pentru performanta. CSP-ul are nevoie de `unsafe-inline` (ADR 011).
 
+## Amendament 2026-12-03
+Exceptie documentata: sectiunile I–Y ale speciilor stau in fragmente statice `public/specii/<tab>.html`, incarcate la cerere si pastrate offline de service worker (ADR 024). Sectiunile A–H raman inline.
+
 ## Sursa
 `99_Plan_vs_Audit/PLAN_DECISIONS.md` (Arhitectura, Hosting, SW si Manifest, Species tools bar, Vercel project name); V2 „Recomandari excluse”; V3 „Ce NU se schimba”

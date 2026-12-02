@@ -6,7 +6,7 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-03 — P1 livrate: AU-6-4 (restaurare backup completa), AU-10-1 (minificatorul nu mai strica `calc()`), AU-11-1 (CI pe toate branch-urile + mock-uri Redis conforme); 375 teste. Inainte (2026-12-02, `41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto, AI in module, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: vezi `.meta/resume.yaml`.
+- **Ultima actualizare:** 2026-12-03 — P1 livrate: AU-3-1 (sectiunile I–Y in aplicatie, la cerere + offline, ADR 024), AU-6-3 (jurnal sincronizat pe diferenta), AU-9-4 (microfon pentru dictare), AU-6-4 (restaurare backup completa), AU-10-1 (minificatorul nu mai strica `calc()`), AU-11-1 (CI pe toate branch-urile + mock-uri Redis conforme). Inainte (2026-12-02, `41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto, AI in module, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: vezi `.meta/resume.yaml`.
 
 ## Arhitectura
 
@@ -18,9 +18,9 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 ```
 api/        rute Vercel (vezi tabelul API)
-public/     index.html, app.js, sw.js, manifest, iconite
+public/     index.html, app.js, sw.js, manifest, iconite · specii/<tab>.html = sectiunile I–Y (GENERATE, ADR 024)
 tests/      Vitest (router de fetch mock; CI .github/workflows/test.yml)
-scripts/    build: update-deploy-date.js, minify-html.js (CLI) + minify-lib.js (transformari testate) · md_to_html.py (content MD → HTML tab)
+scripts/    build: update-deploy-date.js, minify-html.js (CLI) + minify-lib.js (transformari testate) · md_to_html.py (`--fragmente` = content MD → public/specii/ + SPECII_VERSION in sw.js; `--verifica`)
 content/    20 specii + Glosar_Pomicol.md + Plan_Complet_Livada.md (sursa tab-ului plan-livada)
 docs/       ROADMAP.md, CHANGELOG.md, decisions/ (ADR), audit/, mockups/
 Roland.md   cerintele originale C1–C5 (ADR 020)
@@ -32,7 +32,7 @@ Roland.md   cerintele originale C1–C5 (ADR 020)
 - **Offline-first:** documentatia merge 100% fara internet.
 - **Romana 100%** in UI (cu diacritice), cod in engleza.
 - **Zero costuri:** doar servicii cu plan gratuit permanent (ADR 002).
-- **Single HTML:** continut inline; JS nou DOAR in `public/app.js` (niciun `<script>` inline nou).
+- **Single HTML:** continut inline; JS nou DOAR in `public/app.js` (niciun `<script>` inline nou). Exceptie: sectiunile I–Y in `public/specii/` (ADR 024) — dupa orice modificare in `content/*.md` ruleaza `python -I scripts/md_to_html.py --fragmente` (testul pica altfel); nu le edita de mana.
 - **Edge Runtime OBLIGATORIU** pe rutele cu I/O extern (ADR 007). Fara `maxDuration > 10` pe Hobby.
 - **EXCEPTIE:** `photos.js` ramane Node (`@vercel/blob` foloseste undici). Ruta Node care intoarce `Response` → `export default { fetch }`, NU `export default function` (ADR 008).
 - **Fara token/parola** pe API: origin check + rate limit + DOMPurify (ADR 009).
@@ -70,7 +70,7 @@ git add [fisiere] && git commit -m "feat: ..." && git push origin main   # auto-
 
 Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, Par Napoca, Mar Florina, Mar Golden Spur, Alun, Zmeur, Zmeur Galben Remontant, Mur, Mur Copac, Afin, Rodiu, Kaki Rojo Brillante + Plan Livada (general).
 
-**Structura A–Z per specie** (ADR 017): A cercetare · B calendar tratamente · C tundere · D boli/daunatori · E soiuri · F protectie iarna · G note practice · H sfaturi incepatori · I irigare · J polenizare · K recoltare/depozitare · L rentabilitate · M fenologie Nadlac · N inmultire · O sol · P clima · Q asocieri · R echipamente · S procesare · T vanzare legala · U fauna · V plan multianual · W recuperare dupa extreme · X traditii · Y resurse/furnizori · Z glosar (comun). A–H scrise in Claude Code; I–Z generate de Gemini CLI (draft validat). **In aplicatie (tab-uri) sunt doar A–H** — I–Y doar in `content/*.md` (ROADMAP AU-3-1, AU-3-2). `Gemini_Documentatie/` = exclusiv local, niciodata in git.
+**Structura A–Z per specie** (ADR 017): A cercetare · B calendar tratamente · C tundere · D boli/daunatori · E soiuri · F protectie iarna · G note practice · H sfaturi incepatori · I irigare · J polenizare · K recoltare/depozitare · L rentabilitate · M fenologie Nadlac · N inmultire · O sol · P clima · Q asocieri · R echipamente · S procesare · T vanzare legala · U fauna · V plan multianual · W recuperare dupa extreme · X traditii · Y resurse/furnizori · Z glosar (comun). A–H scrise in Claude Code; I–Z generate de Gemini CLI (draft validat). **In aplicatie:** A–H inline in tab-uri; I–Y prin butonul „Mai mult” (fragmente `public/specii/`, ADR 024). A–H invechite la 11 specii: ROADMAP AU-3-2. `Gemini_Documentatie/` = exclusiv local, niciodata in git.
 
 ## API Routes
 

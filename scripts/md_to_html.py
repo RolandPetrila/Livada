@@ -1,11 +1,55 @@
-"""Convert species MD files to HTML tab content for Livada Dashboard."""
+"""Convert species MD files to HTML tab content for Livada Dashboard.
+
+Doua moduri:
+- implicit (istoric): sectiunile A–G → scripts/html_output/<tab>.html (lipire manuala in index.html);
+- `--fragmente` (AU-3-1, 2026-12-03): sectiunile I–Y ale celor 20 de specii → public/specii/<tab>.html,
+  incarcate la cerere in aplicatie + versiunea lor scrisa in public/sw.js (memoria offline).
+  Ruleaza: python -I scripts/md_to_html.py --fragmente  (dupa orice modificare in content/*.md).
+  NU rula `npm run build` local; generatorul scrie doar public/specii/ si blocul SPECII din sw.js.
+"""
+import hashlib
+import html as html_lib
+import json
 import re
 import sys
 import os
 
-def md_to_html(md_text, tab_id):
-    """Convert markdown content to dashboard HTML."""
+# Fisier content/<nume>.md → id tab in index.html (cele 20 de specii)
+SPECII = {
+    'Cires': 'cires',
+    'Visin': 'visin',
+    'Cais': 'cais',
+    'Piersic': 'piersic',
+    'Prun': 'prun',
+    'Migdal': 'migdal',
+    'Par_Clapp': 'par-clapp',
+    'Par_Williams': 'par-williams',
+    'Par_Hosui': 'par-hosui',
+    'Par_Napoca': 'par-napoca',
+    'Mar_Florina': 'mar-florina',
+    'Mar_Golden_Spur': 'mar-golden',
+    'Zmeur': 'zmeur',
+    'Zmeur_Galben_Remontant': 'zmeur-galben',
+    'Mur': 'mur',
+    'Mur_Copac': 'mur-copac',
+    'Afin': 'afin',
+    'Alun': 'alun',
+    'Rodiu': 'rodiu',
+    'Kaki': 'kaki',
+}
+LITERE_FRAGMENTE = 'IJKLMNOPQRSTUVWXY'
+MARKER = '<!--livada-iy:{tab}-->'
+
+
+def md_to_html(md_text, tab_id, letters='ABCDEFG', strict=False, footer=True, collapsed=False):
+    """Convert markdown content to dashboard HTML.
+
+    strict=True: doar sectiunile `## <litera>.` din `letters` intra in rezultat (introducerea si
+    celelalte titluri `## ` sunt sarite), textul e escapat HTML, `---` si `> text` sunt tratate.
+    collapsed=True: sectiunile pornesc pliate (titlu + corp cu clasa `collapsed`).
+    """
     lines = md_text.split('\n')
+    skipping = strict
     html_parts = []
     in_section = False
     in_table = False
@@ -54,6 +98,8 @@ def md_to_html(md_text, tab_id):
 
     def format_inline(text):
         """Convert inline markdown to HTML."""
+        if strict:
+            text = html_lib.escape(text, quote=False)
         # Bold
         text = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
         # Italic
@@ -70,16 +116,36 @@ def md_to_html(md_text, tab_id):
             if i < 5:  # Only skip the first title
                 continue
 
-        # Section headers (## A. through ## G.)
-        section_match = re.match(r'^## ([A-G])\.\s*(.*)', stripped)
-        if section_match:
+        # Section headers (## <litera>. din `letters`)
+        section_match = re.match(r'^## ([A-Z])\.\s*(.*)', stripped)
+        if section_match and section_match.group(1) in letters:
             close_section()
+            skipping = False
             letter = section_match.group(1)
             title = section_match.group(2)
             in_section = True
+            cls = ' collapsed' if collapsed else ''
             html_parts.append(f'<div class="section">\n')
-            html_parts.append(f'  <h2 class="section-title">{letter}. {format_inline(title)}</h2>\n')
-            html_parts.append(f'  <div class="section-body">\n')
+            html_parts.append(f'  <h2 class="section-title{cls}">{letter}. {format_inline(title)}</h2>\n')
+            html_parts.append(f'  <div class="section-body{cls}">\n')
+            continue
+        if strict and stripped.startswith('## '):
+            # alta sectiune (A–H, Z, titluri fara litera) → sarita pana la urmatoarea din `letters`
+            close_section()
+            skipping = True
+            continue
+        if strict and skipping:
+            continue
+        if strict and re.match(r'^(-{3,}|\*{3,}|_{3,})$', stripped):
+            flush_list()
+            flush_table()
+            continue
+        if strict and stripped.startswith('>') and not stripped.startswith('> **') and not stripped.startswith('>**'):
+            flush_list()
+            flush_table()
+            text = stripped.lstrip('>').strip()
+            if text:
+                current_section_body.append(f'<div class="alert alert-info">{format_inline(text)}</div>\n')
             continue
 
         # Sub-headers
@@ -181,6 +247,9 @@ def md_to_html(md_text, tab_id):
 
     close_section()
 
+    if not footer:
+        return ''.join(html_parts)
+
     # Add footer
     html_parts.append('<div class="section">\n')
     html_parts.append('  <p style="color:var(--text-dim);font-size:0.82rem;"><em>Consulta un specialist agronom pentru cazul tau specific. Dozele sunt orientative — citeste MEREU eticheta produsului.</em></p>\n')
@@ -196,7 +265,78 @@ def process_file(md_path, tab_id):
     return md_to_html(md_text, tab_id)
 
 
+def _lf(text):
+    return text.replace(chr(13) + chr(10), chr(10))
+
+
+def genereaza_fragmente(root, doar_verifica=False):
+    """Scrie public/specii/<tab>.html (I–Y) pentru cele 20 de specii + blocul SPECII din sw.js.
+
+    doar_verifica=True: nu scrie nimic; intoarce lista fisierelor care ar trebui regenerate.
+    """
+    invechite = []
+    content_dir = os.path.join(root, 'content')
+    out_dir = os.path.join(root, 'public', 'specii')
+    os.makedirs(out_dir, exist_ok=True)
+    h = hashlib.sha256()
+    files = []
+    for name, tab_id in SPECII.items():
+        with open(os.path.join(content_dir, f'{name}.md'), 'r', encoding='utf-8') as f:
+            md_text = f.read().replace('\r\n', '\n')
+        body = md_to_html(md_text, tab_id, letters=LITERE_FRAGMENTE, strict=True,
+                          footer=False, collapsed=True)
+        litere = re.findall(r'<h2 class="section-title collapsed">([A-Z])\.', body)
+        if not litere:
+            raise SystemExit(f'EROARE: {name}.md nu are sectiuni I–Y')
+        frag = MARKER.format(tab=tab_id) + '\n' + body
+        path = os.path.join(out_dir, f'{tab_id}.html')
+        old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
+        if old != frag and doar_verifica:
+            invechite.append(f'public/specii/{tab_id}.html')
+        elif old != frag:  # scriere doar la schimbare
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(frag)
+        h.update(frag.encode('utf-8'))
+        files.append(f'/specii/{tab_id}.html')
+        print(f'OK: {name} -> specii/{tab_id}.html ({len(frag.encode())} B, {"".join(litere)})')
+
+    versiune = h.hexdigest()[:12]
+    sw_path = os.path.join(root, 'public', 'sw.js')
+    with open(sw_path, encoding='utf-8', newline='') as f:
+        sw = f.read()
+    nl = '\r\n' if '\r\n' in sw else '\n'
+    bloc = nl.join([
+        '// SPECII:start (generat de scripts/md_to_html.py --fragmente; nu edita manual)',
+        f'const SPECII_VERSION = "{versiune}";',
+        f'const SPECII_FILES = {json.dumps(files)};',
+        '// SPECII:end',
+    ])
+    nou, n = re.subn(r'// SPECII:start.*?// SPECII:end', lambda m: bloc, sw, flags=re.S)
+    if n != 1:
+        raise SystemExit('EROARE: blocul // SPECII:start … // SPECII:end lipseste din public/sw.js')
+    if _lf(nou) != _lf(sw) and doar_verifica:
+        invechite.append('public/sw.js (SPECII_VERSION)')
+    elif nou != sw:
+        with open(sw_path, 'w', encoding='utf-8', newline='') as f:
+            f.write(nou)
+    print(f'SPECII_VERSION = {versiune} ({len(files)} fisiere)')
+    return invechite
+
+
 if __name__ == '__main__':
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
+    _root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+    if '--fragmente' in sys.argv:
+        genereaza_fragmente(_root)
+        sys.exit(0)
+    if '--verifica' in sys.argv:
+        # folosit de tests/specii-iy.test.js: iesire 1 daca fragmentele nu corespund cu content/*.md
+        stale = genereaza_fragmente(_root, doar_verifica=True)
+        for x in stale:
+            print('INVECHIT:', x)
+        sys.exit(1 if stale else 0)
+
     content_dir = os.path.join(os.path.dirname(__file__), '..', 'content')
     output_dir = os.path.join(os.path.dirname(__file__), 'html_output')
     os.makedirs(output_dir, exist_ok=True)
