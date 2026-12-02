@@ -4511,6 +4511,97 @@ var _isSyncing = false;
 var _pendingSync = false;
 var SYNC_MAX_RETRIES = 3;
 var SYNC_BACKOFF = [2000, 5000, 15000];
+// ---- AU-6-3: sincronizare doar a diferentei (functii pure, testate in tests/journal-sync.test.js) ----
+// JOURNAL-DIFF:start
+var JOURNAL_POST_MAX = 90000; // sub limita de 100 000 caractere din api/journal.js
+// Aceeasi lista ca TIPURI_JURNAL din api/journal.js (testul verifica egalitatea).
+var JOURNAL_TYPES = [
+  "tratament",
+  "fitosanitar",
+  "stropire",
+  "tundere",
+  "fertilizare",
+  "irigare",
+  "recoltare",
+  "recolta",
+  "observatie",
+  "altele",
+];
+function _jNum(v) {
+  var n = typeof v === "string" ? parseFloat(v) : v;
+  return typeof n === "number" && isFinite(n) && n > 0 && n < 1e9 ? n : null;
+}
+function _jText(v, max) {
+  return typeof v === "string" && v.trim() ? v.trim().substring(0, max) : null;
+}
+// Intrarea asa cum o pastreaza serverul (oglinda lui normalizeazaIntrare, fara timestamp);
+// null = serverul ar respinge-o oricum.
+function journalServerView(e) {
+  if (!e || typeof e !== "object") return null;
+  if (typeof e.id !== "number" || !isFinite(e.id) || !e.date || !e.type) return null;
+  var tip = String(e.type).toLowerCase().trim();
+  return {
+    id: e.id,
+    date: String(e.date).substring(0, 10),
+    type: JOURNAL_TYPES.indexOf(tip) !== -1 ? tip : "altele",
+    note: String(e.note || "").substring(0, 500),
+    cost: _jNum(e.cost),
+    kg: _jNum(e.kg),
+    treeId: _jText(e.treeId, 40),
+    species: _jText(e.species, 40),
+  };
+}
+// Intrarile locale pe care serverul nu le are sau le are altfel (nota taiata la 500 ca pe server).
+function journalDiff(local, remote) {
+  var rem = {};
+  (remote || []).forEach(function (r) {
+    var v = journalServerView(r);
+    if (v) rem[v.id] = JSON.stringify(v);
+  });
+  var out = [];
+  (local || []).forEach(function (e) {
+    var v = journalServerView(e);
+    if (!v || rem[v.id] === JSON.stringify(v)) return;
+    var send = Object.assign({}, e);
+    send.note = v.note;
+    out.push(send);
+  });
+  return out;
+}
+// Loturi al caror JSON are cel mult `max` caractere (o intrare are < 2 KB dupa taierea notei).
+function journalBatches(entries, max) {
+  var batches = [];
+  var cur = [];
+  var size = 2; // "[]"
+  entries.forEach(function (e) {
+    var len = JSON.stringify(e).length + 1;
+    if (cur.length && size + len > max) {
+      batches.push(cur);
+      cur = [];
+      size = 2;
+    }
+    cur.push(e);
+    size += len;
+  });
+  if (cur.length) batches.push(cur);
+  return batches;
+}
+// Dupa trimitere: intrarile trimise raman cum sunt local (serverul le are acum asa);
+// celelalte primesc campurile serverului, pastrand campurile doar-locale (AU-6-1).
+function journalMergeAfterSync(local, remote, sentIds) {
+  var map = new Map();
+  (local || []).forEach(function (e) {
+    map.set(e.id, e);
+  });
+  (remote || []).forEach(function (r) {
+    if (sentIds[r.id] && map.has(r.id)) return;
+    map.set(r.id, Object.assign({}, map.get(r.id) || {}, r));
+  });
+  return Array.from(map.values()).sort(function (a, b) {
+    return b.id - a.id;
+  });
+}
+// JOURNAL-DIFF:end
 async function syncJournal(retryCount) {
   if (_isSyncing) {
     _pendingSync = true;
@@ -4525,42 +4616,51 @@ async function syncJournal(retryCount) {
   try {
     jSyncStatus = "syncing";
     updateSyncBadge();
-    var local = getJurnalEntries();
-    var res = await authFetch("/api/journal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(local),
-    });
-    if (!res.ok) {
+    // AU-6-3: intai citim serverul, apoi trimitem DOAR intrarile noi/modificate, in loturi
+    // sub limita de 100 KB a rutei (inainte: tot jurnalul la fiecare sincronizare → 413 definitiv
+    // peste ~324 intrari).
+    var pullRes = await authFetch("/api/journal");
+    if (!pullRes.ok) {
       // 429 = rate limit — NU reincerca (agraveaza problema)
-      if (res.status === 429) {
+      if (pullRes.status === 429) {
         jSyncStatus = "error";
         updateSyncBadge("Rate limit — asteapta 1 min");
         _isSyncing = false;
         return;
       }
-      throw new Error("sync fail");
+      throw new Error("sync pull fail");
     }
-    var pullRes = await authFetch("/api/journal");
-    if (pullRes.ok) {
-      var remote = await pullRes.json();
-      if (Array.isArray(remote) && remote.length > 0) {
-        var map = new Map();
-        local.forEach(function (e) {
-          map.set(e.id, e);
-        });
-        remote.forEach(function (e) {
-          // Campurile locale (cost, treeId, kg, species…) raman daca serverul nu le are (AU-6-1)
-          map.set(e.id, Object.assign({}, map.get(e.id) || {}, e));
-        });
-        var merged = Array.from(map.values()).sort(function (a, b) {
-          return b.id - a.id;
-        });
-        saveJurnalEntries(merged);
-        if (document.getElementById("modal-jurnal").classList.contains("open"))
-          renderJurnal();
+    var remote = await pullRes.json();
+    if (!Array.isArray(remote)) throw new Error("sync pull format");
+    var toSend = journalDiff(getJurnalEntries(), remote);
+    var batches = journalBatches(toSend, JOURNAL_POST_MAX);
+    var sentIds = {};
+    for (var bi = 0; bi < batches.length; bi++) {
+      var res = await authFetch("/api/journal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(batches[bi]),
+      });
+      if (!res.ok) {
+        if (res.status === 429) {
+          jSyncStatus = "error";
+          updateSyncBadge("Rate limit — asteapta 1 min");
+          _isSyncing = false;
+          return;
+        }
+        throw new Error("sync fail " + res.status);
       }
+      batches[bi].forEach(function (e) {
+        sentIds[e.id] = true;
+      });
     }
+    if (toSend.length)
+      livadaLog("SYNC", "journal-push", "OK", toSend.length + " intrari, " + batches.length + " loturi");
+    // Imbinare: citim din nou localul (intre timp utilizatorul poate sa fi adaugat ceva)
+    var merged = journalMergeAfterSync(getJurnalEntries(), remote, sentIds);
+    saveJurnalEntries(merged);
+    var jm = document.getElementById("modal-jurnal");
+    if (jm && jm.classList.contains("open")) renderJurnal();
     jSyncStatus = "synced";
     localStorage.setItem("livada-last-sync", Date.now());
     updateSyncBadge();
@@ -7630,7 +7730,8 @@ function startVoiceInput(targetId) {
     _voiceCurrentTarget = null;
     resetButtons();
     var msgs = {
-      "not-allowed": "Permisiune microfon refuzată.",
+      "not-allowed":
+        "Microfonul e blocat pentru site. Apasă lacătul de lângă adresă → Permisiuni → Microfon → Permite.",
       "no-speech": "Nicio voce detectată.",
       network: "Eroare rețea.",
       "audio-capture": "Microfonul nu e disponibil.",
