@@ -9993,6 +9993,17 @@ function filterGlosar(q) {
     bar.addEventListener("pointerdown", function (e) {
       e.stopPropagation();
     });
+    // Pe touch: fara preventDefault pe evenimentele touch ale stratului, Chrome mobil nu mai
+    // genera click pe urmatoarele atingeri dupa o tragere (verificat cu Playwright, touch emulat).
+    ["touchstart", "touchmove", "touchend"].forEach(function (tn) {
+      ov.addEventListener(
+        tn,
+        function (e) {
+          if (!bar.contains(e.target)) e.preventDefault();
+        },
+        { passive: false },
+      );
+    });
     ov.addEventListener("pointerdown", function (e) {
       if (e.target !== ov && e.target !== rect) return;
       start = { x: e.clientX, y: e.clientY };
@@ -10029,7 +10040,19 @@ function filterGlosar(q) {
       var pt = asBox ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : { x: e.clientX, y: e.clientY };
       var r = asBox ? { left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height } : null;
       var a = pickAnchor(pt.x, pt.y, r);
-      end();
+      try {
+        ov.releasePointerCapture(e.pointerId);
+      } catch (err) {
+        /* ignore */
+      }
+      // Overlay-ul se scoate DUPA ce secventa de atingere s-a incheiat pe el (touchend);
+      // scos sincron, Chrome mobil nu mai genera click pe urmatoarele atingeri (gasit la test pe preview).
+      setTimeout(function () {
+        end();
+        afterPlace(a, asBox, b, pt);
+      }, 60);
+    });
+    function afterPlace(a, asBox, b, pt) {
       if (!a) {
         showToast("Nu am găsit un loc de ancorare aici. Încearcă din nou.", "warn");
         return;
@@ -10056,7 +10079,7 @@ function filterGlosar(q) {
           viewport: { w: Math.round(window.innerWidth), h: Math.round(window.innerHeight) },
         },
       });
-    });
+    }
   }
 
   // ---------- formular ----------
