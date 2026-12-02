@@ -20,10 +20,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | Prioritate | Itemi |
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
-| P1 | 1 + 7 (audit) |
+| P1 | 1 + 4 (audit) |
 | P2 | 12 + 15 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **34 + 31 = 65** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02) |
+| **Total** | **34 + 28 = 62** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1 inchise 2026-12-03) |
 
 ---
 
@@ -96,9 +96,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | AU-3-2 | Tab-urile A–H invechite la 11 specii; `md_to_html.py` recunoaste doar A–G si 6 specii | P1 | M | `scripts/md_to_html.py:74, 204-211` |
 | AU-9-4 | Microfonul blocat de `Permissions-Policy: microphone=()` → dictarea vocala (de testat pe telefon; schimbarea `vercel.json` cere confirmare) | P1 | S | `vercel.json`; `public/app.js:7351` |
 | AU-6-3 | Sincronizare jurnal: doar diferenta (limita 100 KB atinsa la ~324 intrari) | P1 | M | `public/app.js:4433-4437` |
-| AU-6-4 | Restaurarea backup-ului: lista unica de chei (pomi, stoc, setari, `livada:tank-volume`) | P1 | S | `public/app.js:5723, 5779-5786` |
-| AU-10-1 | Minificatorul: scos `+` din regex-ul CSS (`calc()` stricat) | P1 | S | `scripts/minify-html.js:27` |
-| AU-11-1 | CI pe toate branch-urile (azi doar `main`) + mock-uri conforme cu `@upstash/redis` | P1 | S | `.github/workflows/test.yml:3-7`; `tests/push-broadcast.test.js:76` |
 | AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
 | AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
 | AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |

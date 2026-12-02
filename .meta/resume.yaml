@@ -8,9 +8,9 @@ meta:
 
 current_event:
   data: "2026-12-03"
-  rezumat: "Sesiunea 2026-12-02 incheiata, totul in main si in productie (41067a7, CI verde, 344 teste): restructurare ADR 023; 5 P0 audit; push din cron reparat; lant AI foto nou (3.8 Flash → Flash-Lite x2 → Groq Qwen vision); buton AI in 11 module cu conversatii salvate (fara sume de bani); verificare zilnica modele AI; GDD NASA reparat (3632,8); AU-9-2/9-3/9-5 + badge cron fals."
-  urmeaza: "P1 din docs/ROADMAP.md, impreuna: AU-6-4 (restaurare backup: pomi, stoc, setari, livada:tank-volume), AU-10-1 (minificator: + in regex CSS), AU-11-1 (CI pe toate branch-urile + mock-uri conforme @upstash/redis). Apoi: AU-6-3, AU-9-4 (cere confirmare vercel.json), AU-3-2, V4-E3; AU-3-1 cere decizia lui Roland."
-  reluare: "~/.claude/context-snapshots/C--Proiecte-Livada-checkpoint-2026-12-03-0006/snapshot.md"
+  rezumat: "P1 AU-6-4 (restaurare backup completa, lista unica BACKUP_KEYS), AU-10-1 (minificatorul pastreaza spatiile din calc(); scripts/minify-lib.js testat), AU-11-1 (CI pe toate branch-urile + helper tests/helpers/upstash.js = deserializarea reala) livrate: e6c6591 pe branch p1-backup-minify-ci, merge in main, 368 teste."
+  urmeaza: "P1 ramase din docs/ROADMAP.md: AU-6-3 (sincronizare jurnal doar diferenta), AU-9-4 (microfon — cere confirmare vercel.json), AU-3-2 (tab-uri A–H invechite), V4-E3; AU-3-1 cere decizia lui Roland. De confirmat de Roland: restaurare reala dintr-un backup vechi pe telefon."
+  reluare: "docs/CHANGELOG.md (randul 2026-12-03) + ISSUES.md jurnal #15"
 
 la_start_sesiune:
   - "Hook-ul SessionStart regenereaza automat .meta/ (si harta) - verifica liniile OK/META/DEPENDINTE din context"

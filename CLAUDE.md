@@ -6,7 +6,7 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-03 — sesiunea 2026-12-02 livrata in productie (`41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto nou, AI in fiecare modul (fara sume), verificare zilnica modele, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: AU-6-4, AU-10-1, AU-11-1 (vezi `.meta/resume.yaml`).
+- **Ultima actualizare:** 2026-12-03 — P1 livrate: AU-6-4 (restaurare backup completa), AU-10-1 (minificatorul nu mai strica `calc()`), AU-11-1 (CI pe toate branch-urile + mock-uri Redis conforme); 368 teste. Inainte (2026-12-02, `41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto, AI in module, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: vezi `.meta/resume.yaml`.
 
 ## Arhitectura
 
@@ -37,7 +37,8 @@ Roland.md   cerintele originale C1–C5 (ADR 020)
 - **EXCEPTIE:** `photos.js` ramane Node (`@vercel/blob` foloseste undici). Ruta Node care intoarce `Response` → `export default { fetch }`, NU `export default function` (ADR 008).
 - **Fara token/parola** pe API: origin check + rate limit + DOMPurify (ADR 009).
 - **Continut utilizator/AI** afisat doar cu `escapeHtml`/`textContent`/DOMPurify (ADR 010).
-- **CSS:** doar variabile CSS pentru culori. In CSS-ul din `index.html` NU folosi `+`/`-` binar in `calc()` (minificatorul sterge spatiile → regula invalida); foloseste `max()`/variabile.
+- **CSS:** doar variabile CSS pentru culori. In `calc()` pune spatii in jurul lui `+`/`-` (`calc(a + b)`); minificatorul le pastreaza din 2026-12-03 (AU-10-1, `scripts/minify-lib.js`), iar `tests/minify.test.js` pica la orice `calc()` cu operator lipit.
+- **Backup/restaurare:** o singura lista de chei, `BACKUP_KEYS` in `app.js` (+ prefixul `livada-ai-chat:`). Cheie noua `localStorage` cu date ale utilizatorului → adaug-o acolo (testat in `tests/backup.test.js`).
 
 ## Conventii cod
 
