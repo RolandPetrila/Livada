@@ -44,6 +44,7 @@ Roland.md   cerintele originale C1–C5 (ADR 020)
 - HTML semantic: h2 sectiuni, h3 subsectiuni. Clase: `.section`, `.alert`, `.tab-content`, `.table-wrap`.
 - Navigatie: `activateTab(id)` in `app.js` (ID-urile tab-urilor nu se schimba); sectiuni + module = `NAV_SECTIONS` / `NAV_MODULES` (meniul ☰ le citeste); eveniment `livada:tabchange`; ferestre: `openModal(nume)` / `closeModal(nume)`. Modul nou → adauga-l in `NAV_MODULES`.
 - Marcaje: `window.LivadaMarcaje` (`isOn`/`setOn`); chei localStorage `livada-marcaje*`; elementele stratului au `data-mk`.
+- AI in module: `window.LivadaAiModul` (`open(id)`, `context(id)`); butonul 💬 AI apare in antetul ferestrelor `modal-<id>` din lista `MODULE_IDS`; conversatii in `livada-ai-chat:<id>` (max 40). Contextul = lista alba de campuri + `stripMoney` — **sumele de bani nu pleaca la AI** (decizia Roland 2026-12-02). Modul nou cu date → adauga-l in `MODULE_IDS` (app.js) SI in `MODULE_LABELS` (`api/ask.js`).
 - Feedback: `showToast(msg, tip)`; log: `livadaLog(modul, actiune, status, detaliu)`; fetch API: `authFetch` / `authHeaders()`.
 - Rute API: `export const config = { runtime: "edge" }` + `checkOrigin`/`rateLimit`/`corsHeaders` din `_auth.js` + `withTimeout` din `_timeout.js`.
 
@@ -75,13 +76,13 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 | Ruta | Runtime | Rol / servicii |
 |---|---|---|
 | ai-status | Edge | cheie prezenta + stare reala (`ai-health:<provider>`) + cota |
-| ask | Edge+flux | Groq GPT-OSS 120B → Qwen 3.8 → Gemini 3.5 Flash-Lite; `preferModel:"second"` = a doua parere |
+| ask | Edge+flux | Groq GPT-OSS 120B → Qwen 3.8 → Gemini 3.5 Flash-Lite; `preferModel:"second"` = a doua parere; `module` (lista alba `MODULE_LABELS`) = datele modulului in system; `history` = max 8 mesaje × 1500 caractere |
 | diagnose | Edge+flux | Gemini 3.8 Flash (15 s; des 503 „high demand”) → 3.5 Flash-Lite cheia 1 → 3.5 Flash-Lite cheia 2 → Groq Qwen 3.8 vision (max 3 poze); Pl@ntNet paralel; Plant.id doar la final. Eticheta arata modelul real (`modelVersion`) |
 | frost-alert | Edge | Redis MGET pe cheile de alerta (inghet, spray, GDD) |
 | identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar, apoi 3.8 Flash, Lite cheia 2, Groq Qwen 3.8 |
 | journal | Edge | sincronizare jurnal (Redis): pastreaza cost/treeId/kg/species, lista alba de tipuri, citire esuata → 503 fara scriere, copie zilnica `livada:journal:bak:<zi>` (7 zile) |
 | marcaje | Edge | marcaje pe ecran (pin/chenar): Redis HASH, imbinare dupa `actualizat_la`, tombstone, max 500; cheie `livada:marcaje` DOAR in productie, `livada:marcaje:preview` in rest (ADR 023) |
-| meteo-cron | Edge | Open-Meteo ICON-EU + NASA POWER GDD + alerte + push |
+| meteo-cron | Edge | Open-Meteo ICON-EU + NASA POWER GDD + alerte + push; prima rulare a zilei verifica toate modelele AI (`ai-ping:<zi>` nx → `ai-health`) |
 | meteo-history | Edge | istoric meteo (Redis) |
 | meteo-refresh | Edge | proxy catre meteo-cron (origin + rate limit) |
 | photos | Node | Vercel Blob + cache Redis lista (`export default { fetch }`) |

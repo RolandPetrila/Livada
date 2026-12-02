@@ -1,10 +1,27 @@
 import { Redis } from "@upstash/redis";
+import { pingAiModels } from "./_ai.js";
+import { recordAiCalls } from "./_quota.js";
 
 export const config = { runtime: "edge" };
 
 // F8.3: Coordonate GPS exacte livada (confirmate Roland 2026-04-12)
 const LAT = 46.164779;
 const LON = 20.716786;
+
+// Verificare zilnica a modelelor AI: prima rulare a zilei (cheie Redis nx) face cate un apel minim
+// la fiecare model si scrie `ai-health` (AU-5-3). Fara cron nou; ruleaza in paralel cu Yr.no/GDD.
+export async function dailyAiCheck(kv, ms = 6000) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const first = await kv.set(`ai-ping:${day}`, Date.now(), { nx: true, ex: 26 * 3600 });
+    if (first !== "OK") return null;
+    const attempts = await pingAiModels(ms);
+    await recordAiCalls(attempts);
+    return attempts;
+  } catch {
+    return null;
+  }
+}
 
 // F8.2: Prag frost ajustat +1.5°C pt microclimat Mures (livada la ~270m de rau)
 const FROST_THRESHOLD = 3.5;
@@ -820,9 +837,11 @@ export default async function handler(req) {
     ];
 
     // Yr.no (divergenta) + NASA POWER GDD — in paralel (ambele best-effort)
+    // + verificarea zilnica a modelelor AI (o data pe zi, max ~6 s, in paralel)
     const [yrnoMin, gddData] = await Promise.all([
       fetchYrnoMin(),
       fetchAndAccumulateGdd(kv),
+      dailyAiCheck(kv),
     ]);
     if (yrnoMin !== null && data.hourly?.apparent_temperature) {
       const openMeteoApparent = data.hourly.apparent_temperature;

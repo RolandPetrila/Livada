@@ -341,3 +341,41 @@ export function textSteps(messages, { maxTokens = 8192, temperature = 0.3 } = {}
     geminiLite1: gem(K1, "gemini_lite"),
   };
 }
+
+// ── Verificare zilnica a modelelor (din meteo-cron, o data pe zi) ───────────────
+// Cate un apel minim la fiecare model din lant → `ai-health` (panoul AI arata un model cazut in
+// aceeasi zi, nu dupa 14 zile de „verde fals” — AU-5-3). HTTP 200 = model viu (nu conteaza textul).
+// Toate apelurile ruleaza in paralel, fiecare cu `ms` maxim; nu arunca niciodata.
+export async function pingAiModels(ms = 6000) {
+  const K1 = process.env.GOOGLE_AI_API_KEY;
+  const K2 = process.env.GOOGLE_AI_API_KEY_2;
+  const hasGroq = !!process.env.GROQ_API_KEY;
+  const msg = [{ role: "user", content: "Raspunde doar: OK" }];
+  const checks = [];
+  if (hasGroq) {
+    checks.push({ providers: ["groq"], run: () => callGroq(msg, MODELS.groqPrimary, ms, { maxTokens: 16 }) });
+    checks.push({ providers: ["groq_vision"], run: () => callGroq(msg, MODELS.groqVision, ms, { maxTokens: 16 }) });
+  }
+  if (K1) {
+    checks.push({ providers: ["gemini"], run: () => callGeminiText(K1, MODELS.geminiFlash, msg, ms, { maxTokens: 64 }) });
+    checks.push({ providers: ["gemini_lite"], run: () => callGeminiText(K1, MODELS.geminiLite, msg, ms, { maxTokens: 16 }) });
+  }
+  if (K2) {
+    checks.push({ providers: ["gemini_lite2"], run: () => callGeminiText(K2, MODELS.geminiLite, msg, ms, { maxTokens: 16 }) });
+  }
+  const results = await Promise.all(
+    checks.map(async (c) => {
+      try {
+        const res = await c.run();
+        return { c, ok: res.ok, err: res.ok ? "" : `${res.status}` };
+      } catch (e) {
+        return { c, ok: false, err: e?.name === "AbortError" ? "timeout" : e?.message || "eroare" };
+      }
+    }),
+  );
+  const attempts = [];
+  for (const r of results) {
+    for (const provider of r.c.providers) attempts.push({ provider, ok: r.ok, ...(r.ok ? {} : { err: r.err }) });
+  }
+  return attempts;
+}
