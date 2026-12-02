@@ -55,42 +55,68 @@ const WMO_CODES = {
   99: "Furtuna cu grindina puternica",
 };
 
-// Opțiunea 1 — NASA POWER: acumuleaza GDD (Growing Degree Days) din
-// temperatura reala de ieri (NASA POWER are latency 1-2 zile).
-// Base temp 5°C (standard pomicultură). Reset automat la 1 ian.
-// Fara API key, gratuit permanent.
-async function fetchAndAccumulateGdd(kv) {
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yStr = yesterday.toISOString().split("T")[0].replace(/-/g, ""); // YYYYMMDD pt NASA API
-  const yISO = yesterday.toISOString().split("T")[0]; // YYYY-MM-DD pt storage
+// NASA POWER: GDD (Growing Degree Days, baza 5 °C) acumulat pe anul curent, din temperaturile
+// zilnice reale. Fara cheie, gratuit permanent. NASA publica cu 1–2 zile intarziere (-999 = lipsa).
+// AU-4-1 (audit 2026-12): API-ul cere `latitude`/`longitude` — cu `lat`/`lon` raspundea 422, iar
+// GDD a stat la 0 tot anul 2026. Acum o singura cerere aduce tot intervalul lastDate+1 … ieri,
+// deci zilele ratate (cron oprit, NASA intarziat) se recupereaza automat.
+const GDD_BASE = 5;
+const GDD_KEY = "livada:gdd:annual";
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const nasaDay = (iso) => iso.replace(/-/g, "");
+
+export async function fetchAndAccumulateGdd(kv, now = new Date()) {
+  const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+  const yISO = isoDay(yesterday);
+  // Anul GDD = anul zilei de ieri (pe 1 ianuarie se incheie anul trecut cu 31 decembrie)
+  const year = yesterday.getUTCFullYear();
 
   let gddData = null;
   try {
-    gddData = await kv.get("livada:gdd:annual");
+    gddData = await kv.get(GDD_KEY);
   } catch {}
-  const currentYear = new Date().getFullYear();
-  if (!gddData || gddData.year !== currentYear) {
-    gddData = { year: currentYear, cumulative: 0, lastDate: null };
+  if (!gddData || gddData.year !== year) {
+    gddData = { year, cumulative: 0, lastDate: null };
   }
-  if (gddData.lastDate === yISO) return gddData; // deja procesat azi
+  if (gddData.lastDate && gddData.lastDate >= yISO) return gddData; // la zi
 
-  const url = `https://power.larc.nasa.gov/api/temporal/daily/point?lat=${LAT}&lon=${LON}&parameters=T2M_MAX,T2M_MIN&community=AG&start=${yStr}&end=${yStr}&format=JSON`;
+  const startISO = gddData.lastDate
+    ? isoDay(new Date(Date.parse(gddData.lastDate + "T00:00:00Z") + 86400000))
+    : `${year}-01-01`;
+  const url =
+    `https://power.larc.nasa.gov/api/temporal/daily/point?latitude=${LAT}&longitude=${LON}` +
+    `&parameters=T2M_MAX,T2M_MIN&community=AG&start=${nasaDay(startISO)}&end=${nasaDay(yISO)}&format=JSON`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
     clearTimeout(timer);
     if (!res.ok) return gddData;
-    const nasaData = await res.json();
-    const tmax = nasaData.properties?.parameter?.T2M_MAX?.[yStr];
-    const tmin = nasaData.properties?.parameter?.T2M_MIN?.[yStr];
-    // NASA POWER returneaza -999 pentru date invalide/lipsa
-    if (tmax != null && tmin != null && tmax > -990 && tmin > -990) {
-      const gddDay = Math.max(0, Math.round(((tmax + tmin) / 2 - 5) * 10) / 10);
-      gddData.cumulative = Math.round((gddData.cumulative + gddDay) * 10) / 10;
-      gddData.lastDate = yISO;
+    const p = (await res.json())?.properties?.parameter || {};
+    const tmaxs = p.T2M_MAX || {};
+    const tmins = p.T2M_MIN || {};
+    // Zilele in ordine; ne oprim la prima zi lipsa (NASA o completeaza la rularea urmatoare),
+    // dar o zi lipsa mai veche de 7 zile e sarita (altfel acumularea s-ar bloca pe ea).
+    const staleBefore = isoDay(new Date(yesterday.getTime() - 7 * 86400000));
+    let sum = gddData.cumulative;
+    let last = gddData.lastDate;
+    for (const key of Object.keys(tmaxs).sort()) {
+      const iso = `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6, 8)}`;
+      const tmax = tmaxs[key];
+      const tmin = tmins[key];
+      const valid = typeof tmax === "number" && typeof tmin === "number" && tmax > -990 && tmin > -990;
+      if (!valid) {
+        if (iso < staleBefore) {
+          last = iso;
+          continue;
+        }
+        break;
+      }
+      sum += Math.max(0, (tmax + tmin) / 2 - GDD_BASE);
+      last = iso;
     }
+    gddData.cumulative = Math.round(sum * 10) / 10;
+    gddData.lastDate = last;
   } catch {
     clearTimeout(timer);
   }

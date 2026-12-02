@@ -20,10 +20,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | Prioritate | Itemi |
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
-| P1 | 1 + 11 (audit) |
+| P1 | 1 + 10 (audit) |
 | P2 | 12 + 15 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **34 + 35 = 69** deschise (5 P0 + AU-5-1, AU-5-2, AU-5-3, OPS-1 inchise 2026-12-02) |
+| **Total** | **34 + 34 = 68** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, OPS-1 inchise 2026-12-02) |
 
 ---
 
@@ -94,7 +94,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 |---|---|---|---|---|
 | AU-3-1 | Sectiunile I–Y nu sunt in aplicatie (doar in `content/*.md`); decizie Roland: inline pliat vs incarcare la cerere | P1 | L | 20/20 tab-uri doar A–H |
 | AU-3-2 | Tab-urile A–H invechite la 11 specii; `md_to_html.py` recunoaste doar A–G si 6 specii | P1 | M | `scripts/md_to_html.py:74, 204-211` |
-| AU-4-1 | GDD NASA POWER mort (`lat`/`lon` → 422) + recuperarea zilelor lipsa | P1 | S | `api/meteo-cron.js:61, 67` |
 | AU-9-2 | `escapeHtml` nu escapeaza ghilimelele (folosit in atribute) | P1 | S | `public/app.js:2683-2687` |
 | AU-9-3 | Rate limit: `EXPIRE` reinnoit la fiecare cerere → blocaj permanent la trafic continuu | P1 | S | `api/_auth.js:118-119` |
 | AU-9-4 | Microfonul blocat de `Permissions-Policy: microphone=()` → dictarea vocala (de testat pe telefon; schimbarea `vercel.json` cere confirmare) | P1 | S | `vercel.json`; `public/app.js:7351` |
