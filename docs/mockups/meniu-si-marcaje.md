@@ -8,14 +8,15 @@
 
 ```
 +------------------------------------------+  <- padding-top: max(12px, safe-area-top)
-| [☰]  🌳 Livada Mea                 [🔍][☾][ⓘ] |
-|      — 🍒 Cireș                           |  <- titlul sectiunii curente
+| [☰]  🍒 Cireș                         [🔍] |  <- la ≤ 480 px titlul = sectiunea curenta
+|      100+ pomi • 20 specii • v…           |
 |      100+ pomi • 20 specii • v2026-12-02  |
 +------------------------------------------+
 ```
 
 - ☰: 44×44 px, `aria-label="Meniu"`, `aria-expanded`, `aria-controls="navMenu"`.
 - Titlul sectiunii curente inlocuieste textul „— Ghid Complet” **[DECIS AUTONOM — recomandat]** (fara rand nou → antetul nu creste).
+- **Ajustare la implementare (masurat la 360 px):** cu ☰ + 3 butoane rotunde, textul din stanga avea ~98 px si titlul se taia. Pe ecrane ≤ 480 px titlul devine sectiunea curenta (fara „🌳 Livada Mea”), iar butoanele ☾ (tema) si ⓘ (info) din antet s-au mutat in ☰ → Setări (raman in DOM, folosite din JS). Pe ecrane late: „🌳 Livada Mea — 🍒 Cireș”.
 - Cautarea in continut (🔍) ramane in antet, ca inainte.
 
 ## 2. Ecranul meniului (overlay pe tot ecranul)

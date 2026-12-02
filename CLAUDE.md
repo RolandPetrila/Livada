@@ -42,7 +42,8 @@ Roland.md   cerintele originale C1–C5 (ADR 020)
 ## Conventii cod
 
 - HTML semantic: h2 sectiuni, h3 subsectiuni. Clase: `.section`, `.alert`, `.tab-content`, `.table-wrap`.
-- Navigatie: `activateTab(id)` in `app.js` (ID-urile tab-urilor nu se schimba); ferestre: `openModal(nume)` / `closeModal(nume)`.
+- Navigatie: `activateTab(id)` in `app.js` (ID-urile tab-urilor nu se schimba); sectiuni + module = `NAV_SECTIONS` / `NAV_MODULES` (meniul ☰ le citeste); eveniment `livada:tabchange`; ferestre: `openModal(nume)` / `closeModal(nume)`. Modul nou → adauga-l in `NAV_MODULES`.
+- Marcaje: `window.LivadaMarcaje` (`isOn`/`setOn`); chei localStorage `livada-marcaje*`; elementele stratului au `data-mk`.
 - Feedback: `showToast(msg, tip)`; log: `livadaLog(modul, actiune, status, detaliu)`; fetch API: `authFetch` / `authHeaders()`.
 - Rute API: `export const config = { runtime: "edge" }` + `checkOrigin`/`rateLimit`/`corsHeaders` din `_auth.js` + `withTimeout` din `_timeout.js`.
 
@@ -79,6 +80,7 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 | frost-alert | Edge | Redis MGET pe cheile de alerta (inghet, spray, GDD) |
 | identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar |
 | journal | Edge | sincronizare jurnal (Redis) |
+| marcaje | Edge | marcaje pe ecran (pin/chenar): Redis HASH, imbinare dupa `actualizat_la`, tombstone, max 500; cheie `livada:marcaje` DOAR in productie, `livada:marcaje:preview` in rest (ADR 023) |
 | meteo-cron | Edge | Open-Meteo ICON-EU + NASA POWER GDD + alerte + push |
 | meteo-history | Edge | istoric meteo (Redis) |
 | meteo-refresh | Edge | proxy catre meteo-cron (origin + rate limit) |
