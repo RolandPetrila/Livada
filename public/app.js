@@ -2037,7 +2037,7 @@ function showAppInfo() {
           if (!it || typeof it.limit === "undefined") return "";
           var pct = it.percent || 0;
           var color =
-            it.used >= it.limit
+            it.limit && it.used >= it.limit
               ? "var(--danger,#ef4444)"
               : pct >= 80
                 ? "var(--warning,#d97706)"
@@ -2053,13 +2053,13 @@ function showAppInfo() {
             (it.used || 0) +
             "</td>" +
             '<td style="padding:6px 4px;text-align:right;color:var(--text-dim);font-variant-numeric:tabular-nums;">' +
-            it.limit +
+            (it.limit || "?") +
             "</td>" +
             '<td style="padding:6px 4px;text-align:right;font-variant-numeric:tabular-nums;color:' +
             color +
             ';">' +
-            pct +
-            "%</td></tr>"
+            (it.limit ? pct + "%" : "—") +
+            "</td></tr>"
           );
         })
         .join("");
@@ -2536,25 +2536,25 @@ function authHeaders(extra) {
 // ====== AI STATUS PANEL ======
 // F2.1 — AI_PANEL_CONFIG extins cu frost
 var AI_PANEL_CONFIG = {
-  // Modele verificate live 2026-10-27 (sursa unica backend: api/_ai.js MODELS/LABELS)
+  // Modele verificate live 2026-12-02 (sursa unica backend: api/_ai.js MODELS/LABELS)
   ask: [
     { name: "Groq GPT-OSS 120B", key: "groq", role: "primar" },
     { name: "Groq Qwen 3.8", key: "groq", role: "rezerva" },
-    { name: "Gemini 3.5 Flash-Lite", key: "gemini_lite", role: "a doua parere" },
+    { name: "Gemini 3.5 Flash-Lite", key: "gemini_lite2", role: "a doua parere" },
   ],
   diagnose: [
-    { name: "Gemini 2.5 Flash", key: "gemini", role: "primar" },
+    { name: "Gemini 3.8 Flash", key: "gemini", role: "primar" },
     { name: "Gemini 3.5 Flash-Lite", key: "gemini_lite", role: "rezerva" },
-    { name: "Pixtral-12B", key: "mistral", role: "rezerva" },
-    { name: "Grok 4.3", key: "xai", role: "rezerva" },
+    { name: "Gemini 3.5 Flash-Lite (cheia 2)", key: "gemini_lite2", role: "rezerva" },
+    { name: "Groq Qwen 3.8", key: "groq_vision", role: "rezerva" },
     { name: "PlantNet", key: "plantnet", role: "specie" },
     { name: "Plant.id", key: "plant_id", role: "doar la nevoie" },
   ],
   identify: [
     { name: "PlantNet", key: "plantnet", role: "primar" },
     { name: "Gemini 3.5 Flash-Lite", key: "gemini_lite", role: "paralel" },
-    { name: "Gemini 2.5 Flash", key: "gemini", role: "rezerva" },
-    { name: "Pixtral-12B", key: "mistral", role: "rezerva" },
+    { name: "Gemini 3.8 Flash", key: "gemini", role: "rezerva" },
+    { name: "Groq Qwen 3.8", key: "groq_vision", role: "rezerva" },
   ],
   report: [
     { name: "Groq GPT-OSS 120B", key: "groq", role: "primar" },
@@ -2648,7 +2648,7 @@ function getAiQuotaWarning() {
   var warnings = [];
   Object.keys(_aiQuota).forEach(function (k) {
     var q = _aiQuota[k];
-    if (!q || q.error) return;
+    if (!q || q.error || !q.limit) return; // limita nepublicata (ex. Gemini 3.8 Flash)
     if (q.used >= q.limit) {
       warnings.push(
         (q.label || k) + " EPUIZAT (" + q.used + "/" + q.limit + ")",
@@ -3773,7 +3773,7 @@ async function runDiagnose(_legacyInput, species, prefix) {
       resultEl.innerHTML = sizeInfo + sanitizeAI(data.diagnosis || "");
       // F1.3+F2.2 — log + model indicator
       var _diagModel =
-        data._model || "Gemini 2.5 Flash";
+        data._model || "Gemini 3.8 Flash";
       livadaLog(
         "AI",
         "diagnose",

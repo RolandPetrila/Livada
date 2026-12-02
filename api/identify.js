@@ -119,7 +119,7 @@ export default async function handler(req) {
 
   return streamJson(corsHeaders(req), async () => {
     const attempts = [];
-    // Cota Gemini atinsa → sarim doar Gemini 2.5 Flash; Pl@ntNet + restul lantului raman active
+    // Cota Gemini atinsa → sarim doar Gemini Flash; Pl@ntNet + restul lantului raman active
     const geminiBlocked = await isOverQuota("gemini");
 
     const [plantnetSettled, aiChain] = await Promise.all([

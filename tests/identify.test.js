@@ -38,10 +38,9 @@ const plantnetOk = okJson({
 
 function setRoutes(over = {}) {
   const r = {
-    "gemini:gemini-2.5-flash": okGemini("ID Gemini"),
+    "gemini:gemini-3.8-flash": okGemini("ID Gemini"),
     "gemini:gemini-3.5-flash-lite": okGemini("ID Lite"),
-    "mistral:pixtral-12b-2409": okOpenAI("ID Pixtral"),
-    "xai:grok-4.3": okOpenAI("ID Grok"),
+    "groq:qwen/qwen3.8-27b": okOpenAI("ID Groq"),
     plantnet: plantnetOk,
     ...over,
   };
@@ -58,8 +57,7 @@ describe("identify API route", () => {
     mockOverQuota.mockResolvedValue(false);
     process.env.GOOGLE_AI_API_KEY = "k1";
     process.env.GOOGLE_AI_API_KEY_2 = "k2";
-    process.env.MISTRAL_API_KEY = "m";
-    process.env.XAI_API_KEY = "x";
+    process.env.GROQ_API_KEY = "g";
     process.env.PLANTNET_API_KEY = "pn";
     setRoutes();
   });
@@ -89,8 +87,8 @@ describe("identify API route", () => {
     ]);
     expect(data.ai).toEqual({ text: "ID Lite", model: "Gemini 3.5 Flash-Lite" });
     expect(data._fallback).toBeUndefined();
-    // 2.5 Flash (doar 20/zi pe free tier) ramane rezervat diagnosticului
-    expect(callLog(mockFetchWithTimeout)).not.toContain("gemini:gemini-2.5-flash");
+    // Flash (cota nepublicata) ramane rezervat diagnosticului
+    expect(callLog(mockFetchWithTimeout)).not.toContain("gemini:gemini-3.8-flash");
   });
 
   it("mimeType invalid → image/jpeg in apelul AI", async () => {
@@ -99,26 +97,26 @@ describe("identify API route", () => {
     expect(gem.body.contents[0].parts[1].inline_data.mime_type).toBe("image/jpeg");
   });
 
-  it("3.5 Flash-Lite picat → Gemini 2.5 Flash, marcat fallback", async () => {
+  it("3.5 Flash-Lite picat → Gemini 3.8 Flash, marcat fallback", async () => {
     setRoutes({ "gemini:gemini-3.5-flash-lite": fail(429) });
     const data = await readJson(await post({ base64: IMG }));
-    expect(data.ai.model).toBe("Gemini 2.5 Flash");
+    expect(data.ai.model).toBe("Gemini 3.8 Flash");
     expect(data._fallback).toBe(true);
     expect(data._fallbackReason).toBe("Gemini 3.5 Flash-Lite: prea multe cereri acum");
   });
 
-  it("cota Gemini atinsa → nu apeleaza 2.5 Flash", async () => {
+  it("cota Gemini atinsa → nu apeleaza 3.8 Flash", async () => {
     mockOverQuota.mockResolvedValue(true);
+    setRoutes({ "gemini:gemini-3.5-flash-lite": fail(429) });
     await post({ base64: IMG });
-    expect(callLog(mockFetchWithTimeout)).not.toContain("gemini:gemini-2.5-flash");
+    expect(callLog(mockFetchWithTimeout)).not.toContain("gemini:gemini-3.8-flash");
   });
 
   it("toate AI picate, Pl@ntNet OK → doar rezultatele Pl@ntNet", async () => {
     setRoutes({
-      "gemini:gemini-2.5-flash": fail(500),
+      "gemini:gemini-3.8-flash": fail(500),
       "gemini:gemini-3.5-flash-lite": fail(500),
-      "mistral:pixtral-12b-2409": fail(500),
-      "xai:grok-4.3": fail(500),
+      "groq:qwen/qwen3.8-27b": fail(500),
     });
     const data = await readJson(await post({ base64: IMG }));
     expect(data.results).toHaveLength(1);
@@ -128,10 +126,9 @@ describe("identify API route", () => {
   it("nici Pl@ntNet, nici AI → { error }", async () => {
     setRoutes({
       plantnet: fail(500),
-      "gemini:gemini-2.5-flash": fail(500),
+      "gemini:gemini-3.8-flash": fail(500),
       "gemini:gemini-3.5-flash-lite": fail(500),
-      "mistral:pixtral-12b-2409": fail(500),
-      "xai:grok-4.3": fail(500),
+      "groq:qwen/qwen3.8-27b": fail(500),
     });
     const data = await readJson(await post({ base64: IMG }));
     expect(data.error).toMatch(/Identificarea a esuat/);

@@ -76,9 +76,9 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 |---|---|---|
 | ai-status | Edge | cheie prezenta + stare reala (`ai-health:<provider>`) + cota |
 | ask | Edge+flux | Groq GPT-OSS 120B → Qwen 3.8 → Gemini 3.5 Flash-Lite; `preferModel:"second"` = a doua parere |
-| diagnose | Edge+flux | Gemini 2.5 Flash (oprit de Google 2026-12-01, redirectat la 3.5 Flash-Lite — AU-5-1) → 3.5 Flash-Lite → cheia 2 → Pixtral → Grok 4.3; Pl@ntNet paralel; Plant.id doar la final |
+| diagnose | Edge+flux | Gemini 3.8 Flash (15 s; des 503 „high demand”) → 3.5 Flash-Lite cheia 1 → 3.5 Flash-Lite cheia 2 → Groq Qwen 3.8 vision (max 3 poze); Pl@ntNet paralel; Plant.id doar la final. Eticheta arata modelul real (`modelVersion`) |
 | frost-alert | Edge | Redis MGET pe cheile de alerta (inghet, spray, GDD) |
-| identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar |
+| identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar, apoi 3.8 Flash, Lite cheia 2, Groq Qwen 3.8 |
 | journal | Edge | sincronizare jurnal (Redis): pastreaza cost/treeId/kg/species, lista alba de tipuri, citire esuata → 503 fara scriere, copie zilnica `livada:journal:bak:<zi>` (7 zile) |
 | marcaje | Edge | marcaje pe ecran (pin/chenar): Redis HASH, imbinare dupa `actualizat_la`, tombstone, max 500; cheie `livada:marcaje` DOAR in productie, `livada:marcaje:preview` in rest (ADR 023) |
 | meteo-cron | Edge | Open-Meteo ICON-EU + NASA POWER GDD + alerte + push |
@@ -98,11 +98,11 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 
 ## Variabile de mediu (Vercel — doar cele active)
 
-`GROQ_API_KEY` · `GOOGLE_AI_API_KEY` (AI Studio „Livada”, Free: 2.5 Flash 5 RPM/20 RPD, 3.5 Flash-Lite 15 RPM/500 RPD) · `GOOGLE_AI_API_KEY_2` · `MISTRAL_API_KEY` · `XAI_API_KEY` · `PLANTNET_API_KEY` · `PLANT_ID_API_KEY` (credite TOTALE limitate) · `PLANT_ID_USE_V3` (flag) · `UPSTASH_REDIS_REST_URL` + `_TOKEN` · `BLOB_READ_WRITE_TOKEN` · `CRON_SECRET` · `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` + `VAPID_CONTACT` · `LIVADA_API_TOKEN` (nesetat intentionat, ADR 009). Chei locale: `.env.local` (gitignored).
+`GROQ_API_KEY` · `GOOGLE_AI_API_KEY` (AI Studio „Livada”, Free: 3.8 Flash limita nepublicata, 3.5 Flash-Lite 15 RPM/500 RPD) · `GOOGLE_AI_API_KEY_2` · `MISTRAL_API_KEY` + `XAI_API_KEY` (nefolosite din 2026-12-02: API doar platit) · `PLANTNET_API_KEY` · `PLANT_ID_API_KEY` (credite TOTALE limitate) · `PLANT_ID_USE_V3` (flag) · `UPSTASH_REDIS_REST_URL` + `_TOKEN` · `BLOB_READ_WRITE_TOKEN` · `CRON_SECRET` · `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` + `VAPID_CONTACT` · `LIVADA_API_TOKEN` (nesetat intentionat, ADR 009). Chei locale: `.env.local` (gitignored).
 
 ## Dependente externe
 
-Groq · Google Gemini · Mistral (Pixtral) · xAI (Grok) · Pl@ntNet · Plant.id · Open-Meteo (fara cheie) · Yr.no/met.no · NASA POWER · Upstash Redis · Vercel Blob · DOMPurify @3. Furnizorii AI retrag modele fara aviz (5 retrageri in 2026) — vezi ADR 016.
+Groq · Google Gemini · Pl@ntNet · Plant.id · Open-Meteo (fara cheie) · Yr.no/met.no · NASA POWER · Upstash Redis · Vercel Blob · DOMPurify @3. Furnizorii AI retrag modele fara aviz (5 retrageri in 2026) — vezi ADR 016.
 
 ## Localizare livada
 
@@ -116,5 +116,5 @@ Groq · Google Gemini · Mistral (Pixtral) · xAI (Grok) · Pl@ntNet · Plant.id
 ## La start sesiune noua
 
 1. `/onboard` → `ISSUES.md` + `docs/ROADMAP.md`.
-2. Ramas de verificat: diagnostic real de pe telefon (Roland); Pixtral/Grok cu cheile Vercel (ROADMAP OPS-1, OPS-2).
+2. Ramas de verificat: diagnostic real de pe telefon (Roland, ROADMAP OPS-2).
 3. Istoricul complet al acestui fisier (status sesiuni, performanta, frost, prognoze, audituri, V2/V3): `docs/CHANGELOG.md` → „Arhiva CLAUDE.md”.

@@ -149,13 +149,17 @@ describe("apeluri furnizori", () => {
     expect(() => callGroq([], MODELS.groqPrimary, 5000)).toThrow(/GROQ_API_KEY/);
   });
 
-  it("callGemini pune thinkingBudget doar pe familia 2.5", async () => {
+  it("callGemini: thinkingBudget pe 2.5, thinkingLevel low pe 3.x Flash, nimic pe Flash-Lite", async () => {
     mockFetchWithTimeout.mockResolvedValue(okGemini("ok"));
     await callGemini("k", "gemini-2.5-flash", "AAA", "image/jpeg", "p", 5000, { thinkingBudget: 0 });
     await callGemini("k", "gemini-3.5-flash-lite", "AAA", "image/jpeg", "p", 5000, { thinkingBudget: 0 });
-    const [b1, b2] = mockFetchWithTimeout.mock.calls.map((c) => describeCall(c[0], c[1]).body);
+    await callGemini("k", "gemini-3.8-flash", "AAA", "image/jpeg", "p", 5000, { thinkingBudget: 0 });
+    await callGemini("k", "gemini-3.8-flash", "AAA", "image/jpeg", "p", 5000, {});
+    const [b1, b2, b3, b4] = mockFetchWithTimeout.mock.calls.map((c) => describeCall(c[0], c[1]).body);
     expect(b1.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
     expect(b2.generationConfig.thinkingConfig).toBeUndefined();
+    expect(b3.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+    expect(b4.generationConfig.thinkingConfig).toBeUndefined();
   });
 
   it("callGeminiText muta mesajul system in systemInstruction si mapeaza rolurile", async () => {

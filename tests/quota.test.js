@@ -29,12 +29,14 @@ beforeEach(() => {
 
 describe("QUOTA_LIMITS", () => {
   it("contine furnizorii actuali si nu mai contine furnizorii retrasi", () => {
-    for (const p of ["gemini", "gemini2", "gemini_lite", "groq", "mistral", "xai", "plantnet", "plant_id"]) {
+    for (const p of ["gemini_lite", "gemini_lite2", "groq", "groq_vision", "plantnet", "plant_id"]) {
       expect(QUOTA_LIMITS[p]).toMatchObject({ daily: expect.any(Number), label: expect.any(String) });
     }
-    // valori citite din AI Studio (proiect Livada, Free tier) 2026-10-27
-    expect(QUOTA_LIMITS.gemini.daily).toBe(20);
+    // Gemini 3.8 Flash: limita nepublicata → null (fara blocare preventiva, 429 → lantul continua)
+    expect(QUOTA_LIMITS.gemini.daily).toBeNull();
     expect(QUOTA_LIMITS.gemini_lite.daily).toBe(500);
+    expect(QUOTA_LIMITS.groq_vision.daily).toBe(1000);
+    for (const gone of ["gemini2", "mistral", "xai"]) expect(QUOTA_LIMITS[gone]).toBeUndefined();
     expect(QUOTA_LIMITS.cerebras).toBeUndefined();
     expect(QUOTA_LIMITS.github_models).toBeUndefined();
   });
@@ -43,12 +45,17 @@ describe("QUOTA_LIMITS", () => {
 describe("isOverQuota", () => {
   it("false sub limita, true la/peste limita (cheie datata Europe/Bucharest)", async () => {
     mockKv.get.mockResolvedValueOnce("5");
-    expect(await isOverQuota("gemini")).toBe(false);
+    expect(await isOverQuota("gemini_lite")).toBe(false);
     const key = mockKv.get.mock.calls[0][0];
-    expect(key.startsWith("ai-quota:gemini:")).toBe(true);
+    expect(key.startsWith("ai-quota:gemini_lite:")).toBe(true);
     expect(key.split(":")[2]).toMatch(DAY_RE);
-    mockKv.get.mockResolvedValueOnce(String(QUOTA_LIMITS.gemini.daily));
-    expect(await isOverQuota("gemini")).toBe(true);
+    mockKv.get.mockResolvedValueOnce(String(QUOTA_LIMITS.gemini_lite.daily));
+    expect(await isOverQuota("gemini_lite")).toBe(true);
+  });
+
+  it("limita nepublicata (daily null) → niciodata blocat, fara Redis", async () => {
+    expect(await isOverQuota("gemini")).toBe(false);
+    expect(mockFromEnv).not.toHaveBeenCalled();
   });
 
   it("provider necunoscut → false fara Redis", async () => {
@@ -60,9 +67,9 @@ describe("isOverQuota", () => {
     mockFromEnv.mockImplementationOnce(() => {
       throw new Error("no env");
     });
-    expect(await isOverQuota("gemini")).toBe(false);
+    expect(await isOverQuota("gemini_lite")).toBe(false);
     mockKv.get.mockRejectedValueOnce(new Error("down"));
-    expect(await isOverQuota("gemini")).toBe(false);
+    expect(await isOverQuota("gemini_lite")).toBe(false);
   });
 });
 
@@ -111,7 +118,7 @@ describe("getQuotaStatus", () => {
     const providers = Object.keys(QUOTA_LIMITS);
     mockKv.mget.mockResolvedValueOnce(providers.map((p) => (p === "groq" ? "900" : null)));
     const out = await getQuotaStatus();
-    expect(out.groq).toMatchObject({ used: 900, limit: 1000, percent: 90, warning: true, label: "Groq" });
+    expect(out.groq).toMatchObject({ used: 900, limit: 1000, percent: 90, warning: true, label: "Groq (text)" });
     expect(out.gemini).toMatchObject({ used: 0, warning: false });
   });
 
@@ -124,11 +131,11 @@ describe("getQuotaStatus", () => {
 describe("getHealthStatus", () => {
   it("intoarce ultima stare per furnizor (null daca nu exista)", async () => {
     const providers = Object.keys(QUOTA_LIMITS);
-    mockKv.mget.mockResolvedValueOnce(providers.map((p) => (p === "xai" ? { ok: false, at: 1, err: "402" } : null)));
+    mockKv.mget.mockResolvedValueOnce(providers.map((p) => (p === "groq_vision" ? { ok: false, at: 1, err: "429" } : null)));
     const out = await getHealthStatus();
-    expect(out.xai).toEqual({ ok: false, at: 1, err: "402" });
+    expect(out.groq_vision).toEqual({ ok: false, at: 1, err: "429" });
     expect(out.groq).toBeNull();
-    expect(mockKv.mget.mock.calls[0]).toContain("ai-health:xai");
+    expect(mockKv.mget.mock.calls[0]).toContain("ai-health:groq_vision");
   });
 
   it("Redis down → { error }", async () => {

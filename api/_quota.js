@@ -4,18 +4,17 @@
 // GitHub Models aveau cheie, dar toate apelurile reale esuau → panoul AI arata fals "verde").
 import { Redis } from "@upstash/redis";
 
-// Limite free tier. Gemini [CERT] citite din AI Studio → Rate Limit, proiect "Livada"
-// (gen-lang-client-0462189427, Free tier) la 2026-10-27: 2.5 Flash = 5 RPM / 20 RPD,
-// 3.5 Flash-Lite = 15 RPM / 500 RPD. Cheia 2 e in alt proiect [INCERT] — aceeasi limita presupusa.
-// Groq/Mistral/xAI [INCERT] (nepublicate stabil). La depasire furnizorul raspunde 429, iar
-// lantul de fallback trece la urmatorul model; guard-ul doar evita apelul sigur esuat.
+// Limite free tier. Gemini 3.5 Flash-Lite = 15 RPM / 500 RPD [CERT 2026-10-27, AI Studio, proiect
+// "Livada"]. Gemini 3.8 Flash: limita zilnica NEPUBLICATA (Google o arata doar in AI Studio) →
+// daily: null = fara blocare preventiva; la depasire raspunde 429 si lantul trece mai departe.
+// Groq: 1000 cereri/zi PER MODEL [CERT 2026-12-02, antetul x-ratelimit-limit-requests].
+// Cheia 2 e in alt proiect Google → cota separata (gemini_lite2). Mistral/xAI scoase (doar platit).
 export const QUOTA_LIMITS = {
-  gemini: { daily: 20, warn: 0.8, label: "Gemini 2.5 Flash" },
-  gemini2: { daily: 20, warn: 0.8, label: "Gemini 2.5 Flash (cheia 2)" },
+  gemini: { daily: null, warn: 0.8, label: "Gemini 3.8 Flash (limita nepublicata)" },
   gemini_lite: { daily: 500, warn: 0.8, label: "Gemini 3.5 Flash-Lite" },
-  groq: { daily: 1000, warn: 0.85, label: "Groq" },
-  mistral: { daily: 1000, warn: 0.85, label: "Mistral Pixtral" },
-  xai: { daily: 100, warn: 0.7, label: "xAI Grok (credite)" },
+  gemini_lite2: { daily: 500, warn: 0.8, label: "Gemini 3.5 Flash-Lite (cheia 2)" },
+  groq: { daily: 1000, warn: 0.85, label: "Groq (text)" },
+  groq_vision: { daily: 1000, warn: 0.85, label: "Groq Qwen 3.8 (poze)" },
   plantnet: { daily: 500, warn: 0.8, label: "PlantNet" },
   plant_id: { daily: 50, warn: 0.6, label: "Plant.ID (credite totale)" },
 };
@@ -58,7 +57,7 @@ function withTimeout(promise, label) {
 // Citeste (fara increment) daca providerul a depasit cota zilnica. Fail-open la Redis down.
 export async function isOverQuota(provider) {
   const limit = QUOTA_LIMITS[provider];
-  if (!limit) return false;
+  if (!limit || !limit.daily) return false;
   try {
     const used = await withTimeout(Redis.fromEnv().get(quotaKey(provider)), "Quota get");
     return (Number(used) || 0) >= limit.daily;
@@ -110,9 +109,9 @@ export async function getQuotaStatus() {
       out[provider] = {
         used,
         limit: lim.daily,
-        percent: Math.round((used / lim.daily) * 100),
+        percent: lim.daily ? Math.round((used / lim.daily) * 100) : null,
         label: lim.label,
-        warning: used >= Math.floor(lim.daily * lim.warn),
+        warning: lim.daily ? used >= Math.floor(lim.daily * lim.warn) : false,
       };
     });
     return out;

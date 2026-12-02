@@ -23,10 +23,9 @@ export default async function handler(req) {
   const keys = {
     groq: !!E.GROQ_API_KEY,
     gemini: !!E.GOOGLE_AI_API_KEY,
-    gemini2: !!E.GOOGLE_AI_API_KEY_2,
-    gemini_lite: !!(E.GOOGLE_AI_API_KEY || E.GOOGLE_AI_API_KEY_2),
-    mistral: !!E.MISTRAL_API_KEY,
-    xai: !!E.XAI_API_KEY,
+    gemini_lite: !!E.GOOGLE_AI_API_KEY,
+    gemini_lite2: !!E.GOOGLE_AI_API_KEY_2,
+    groq_vision: !!E.GROQ_API_KEY,
     plantnet: !!E.PLANTNET_API_KEY,
     plant_id: !!E.PLANT_ID_API_KEY,
     redis: !!(E.UPSTASH_REDIS_REST_URL && E.UPSTASH_REDIS_REST_TOKEN),

@@ -20,10 +20,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | Prioritate | Itemi |
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
-| P1 | 1 + 12 (audit) |
-| P2 | 13 + 17 (audit) |
+| P1 | 1 + 11 (audit) |
+| P2 | 12 + 16 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **35 + 38 = 73** deschise (5 P0 reparate) |
+| **Total** | **34 + 36 = 70** deschise (5 P0 + AU-5-1, AU-5-2, OPS-1 inchise 2026-12-02) |
 
 ---
 
@@ -47,7 +47,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | V3-N10 | Masurare pom din poza cu obiect de referinta | V3 P2 | PENDING — 0 potriviri | Idem cota |
 | V3-N12 | Predictor irigare din ET0 + ploaie | V3 P2 | PENDING — ET0 se descarca in `api/meteo-cron.js` (`et0` 10 potriviri in `api/`), dar nu exista predictor in UI | |
 | V3-N13 | Reguli de alerta personalizate (prag inghet, ploaie minima) | V3 P2 | PENDING — 0 potriviri | |
-| OPS-1 | Verificare Pixtral + Grok 4.3 cu cheile din Vercel (nu doar local) | ISSUES „Ramas” | NEVERIFICAT pe prod — panoul AI arata „inca netestat” pana la primul fallback real | |
 | OPS-2 | Diagnostic foto real de pe telefon (test Roland) | ISSUES / CLAUDE.md „La start sesiune” | De facut de Roland | |
 | CONT-1 | Verificarea celor 7 probleme din auditul Gemini I–Z (2026-04-08) | Plan_Cercetare_Specii §1b | PARTIAL — #1 rezolvata (Prun.md are sectiunile I–Y, verificat cu grep pe titluri); #2–#7 [INCERT] | Se verifica in Faza 3, categoria 3 (Continut) |
 
@@ -93,7 +92,6 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | P | Efort | Dovada |
 |---|---|---|---|---|
-| AU-5-1 | Gemini 2.5 Flash oprit 2026-12-01 (redirectat la 3.5 Flash-Lite): model nou pt diagnostic + `LABELS` + cote + `modelVersion` | P1 | S–M | `api/_ai.js:12,22,47`, `api/_quota.js:13` |
 | AU-3-1 | Sectiunile I–Y nu sunt in aplicatie (doar in `content/*.md`); decizie Roland: inline pliat vs incarcare la cerere | P1 | L | 20/20 tab-uri doar A–H |
 | AU-3-2 | Tab-urile A–H invechite la 11 specii; `md_to_html.py` recunoaste doar A–G si 6 specii | P1 | M | `scripts/md_to_html.py:74, 204-211` |
 | AU-4-1 | GDD NASA POWER mort (`lat`/`lon` → 422) + recuperarea zilelor lipsa | P1 | S | `api/meteo-cron.js:61, 67` |
@@ -108,9 +106,8 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
 | AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
 | AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |
-| AU-5-2 | Pixtral: model disparut + 402 pe cheia locala → scos din lant sau reactivat | P2 | S | `/v1/models` Mistral 2026-12-02 |
 | AU-5-3 | Ping saptamanal de 1 token pe furnizorii AI (panoul devine verde fals dupa 14 zile) | P2 | M | `api/_quota.js:23` |
-| AU-5-4 | Contabilitate cote: `gemini_lite2` separat; contor Plant.id total, nu zilnic | P2 | S | `api/_ai.js:339-340`; `api/_quota.js:20,46,83` |
+| AU-5-4 | Contabilitate cote: contor Plant.id total, nu zilnic (`gemini_lite2` separat — FACUT 2026-12-02) | P2 | S | `api/_quota.js` |
 | AU-6-5 | Sincronizare pomi / stoc / costuri (modelul Marcajelor) | P2 | M | `public/app.js:7740, 8312, 8740` |
 | AU-7-1 | Precache `/`, `/app.js`, DOMPurify la instalarea SW (offline dupa prima vizita) | P2 | S | `public/sw.js:19-24` |
 | AU-8-3 | Deduplicare push marcata doar dupa trimitere reusita | P2 | S | `api/push-broadcast.js:20` |

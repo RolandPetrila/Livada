@@ -265,7 +265,8 @@ Fii concis, practic, cu informatii pe care un pomicultor le poate aplica imediat
   return streamJson(corsHeaders(req), async () => {
     const deadline = t0 + BUDGET_MS;
     const attempts = [];
-    // Cota Gemini (cheia 1) atinsa → sarim doar Gemini 2.5 Flash, restul lantului ramane activ
+    // Cota Gemini Flash (cheia 1) atinsa → sarim doar Flash, restul lantului ramane activ
+    // (limita zilnica a lui 3.8 Flash e nepublicata → QUOTA_LIMITS.gemini.daily = null → nu blocheaza)
     const geminiBlocked = await isOverQuota("gemini");
 
     const PLANT_ID_KEY = process.env.PLANT_ID_API_KEY;
@@ -280,7 +281,7 @@ Fii concis, practic, cu informatii pe care un pomicultor le poate aplica imediat
           )
         : Promise.resolve({ status: "rejected", reason: new Error("no plantnet key") }),
       runChain(
-        visionSteps(images, null, prompt, DIAG_OPTS, { geminiBlocked, primaryMs: 30000 }),
+        visionSteps(images, null, prompt, DIAG_OPTS, { geminiBlocked, primaryMs: 15000 }),
         { deadline, log, attempts },
       ),
     ]);

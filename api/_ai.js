@@ -1,28 +1,28 @@
-// api/_ai.js — Helpers AI comune (Groq, Gemini, OpenAI-compat vision) + lant de fallback
-// Importat de: ask.js, report.js, second-opinion.js, diagnose.js, identify.js
+// api/_ai.js — Helpers AI comune (Groq, Gemini) + lant de fallback
+// Importat de: ask.js, report.js, diagnose.js, identify.js
 import { fetchWithTimeout } from "./_timeout.js";
 
-// Modele curente — verificate live 2026-10-27 (GET /models + apel real pe fiecare).
+// Modele curente — verificate live 2026-12-02 (GET /models + apel real, inclusiv cu imagini).
 // La retragerea unui model se schimba DOAR aici. Istoric retrageri: Groq llama-4-scout +
 // llama-3.3-70b (404), xAI grok-2-vision (404), GitHub Models (retras 30.07.2026),
-// Cerebras (402 — fara plan gratuit), Gemini 2.5-pro (indisponibil conturi noi).
+// Cerebras (402 — fara plan gratuit), Gemini 2.5-pro (indisponibil conturi noi),
+// Gemini 2.5 Flash (oprit 2026-12-01, redirectat la 3.5 Flash-Lite), Mistral (API doar platit:
+// 402 din 2026-12), xAI (doar platit) — ultimele doua scoase din lant (AU-5-1, AU-5-2).
 export const MODELS = {
   groqPrimary: "openai/gpt-oss-120b",
   groqFallback: "qwen/qwen3.8-27b",
-  geminiFlash: "gemini-2.5-flash",
+  groqVision: "qwen/qwen3.8-27b", // accepta imagini (max 3), 1000 cereri/zi, 8000 tokeni/min
+  geminiFlash: "gemini-3.8-flash", // gratuit; frecvent 503 „high demand” → timp scurt in lant
   geminiLite: "gemini-3.5-flash-lite",
-  mistralVision: "pixtral-12b-2409",
-  xaiVision: "grok-4.3",
 };
 
 // Etichete afisate in UI (campul _model din raspunsuri)
 export const LABELS = {
   groqPrimary: "Groq GPT-OSS 120B",
   groqFallback: "Groq Qwen 3.8",
-  geminiFlash: "Gemini 2.5 Flash",
+  groqVision: "Groq Qwen 3.8 (vision)",
+  geminiFlash: "Gemini 3.8 Flash",
   geminiLite: "Gemini 3.5 Flash-Lite",
-  mistralVision: "Pixtral-12B",
-  xaiVision: "Grok 4.3",
 };
 
 const GEMINI_URL = (model) =>
@@ -41,11 +41,16 @@ function normalizeImages(base64OrArr, mimeType) {
   return [{ base64: base64OrArr, mimeType: mimeType || "image/jpeg" }];
 }
 
-// thinkingBudget e suportat doar de familia 2.5; 0 = fara "thinking" (≈ −6 s pe diagnostic)
+// „Thinking”: familia 2.5 → thinkingBudget; familia 3.x Flash (nu Lite) → thinkingLevel.
+// thinkingBudget 0 (= raspuns rapid) devine thinkingLevel "low" pe 3.x: "minimal" e respins
+// cu 400 pe gemini-3.8-flash (testat 2026-12-02), iar implicit ("high") dureaza 45–80 s.
 function geminiGenerationConfig(model, { maxTokens, temperature, thinkingBudget }) {
   const cfg = { maxOutputTokens: maxTokens, temperature };
-  if (thinkingBudget !== undefined && model.startsWith("gemini-2.5")) {
+  if (thinkingBudget === undefined) return cfg;
+  if (model.startsWith("gemini-2.5")) {
     cfg.thinkingConfig = { thinkingBudget };
+  } else if (/^gemini-3\.\d+-flash$/.test(model)) {
+    cfg.thinkingConfig = { thinkingLevel: thinkingBudget === 0 ? "low" : "high" };
   }
   return cfg;
 }
@@ -119,43 +124,6 @@ export async function callGeminiText(
   );
 }
 
-export async function callOpenAIVision(
-  endpoint,
-  apiKey,
-  model,
-  base64OrImages,
-  mimeType,
-  prompt,
-  timeoutMs,
-  { maxTokens = 8192, temperature = 0.3 } = {},
-) {
-  const images = normalizeImages(base64OrImages, mimeType);
-  const content = [{ type: "text", text: prompt }];
-  for (const img of images) {
-    content.push({
-      type: "image_url",
-      image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
-    });
-  }
-  return fetchWithTimeout(
-    endpoint,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content }],
-        max_tokens: maxTokens,
-        temperature,
-      }),
-    },
-    timeoutMs,
-  );
-}
-
 // Groq (OpenAI-compat). gpt-oss e model "reasoning": efort scazut = raspuns ~25% mai rapid,
 // calitate practic identica pe intrebari de pomicultura (testat 2026-10-27).
 export function callGroq(
@@ -180,6 +148,33 @@ export function callGroq(
         max_tokens: maxTokens,
         temperature,
         ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
+      }),
+    },
+    timeoutMs,
+  );
+}
+
+// Groq vision (Qwen 3.8): max 3 imagini; fara „reasoning” (altfel gandirea consuma tokenii,
+// iar limita contului e 8000 tokeni/min — testat 2026-12-02: 2 poze + raspuns ≈ 4300 tokeni)
+export function callGroqVision(model, base64OrImages, mimeType, prompt, timeoutMs, { maxTokens = 3000, temperature = 0.3 } = {}) {
+  const KEY = process.env.GROQ_API_KEY;
+  if (!KEY) throw new Error("GROQ_API_KEY lipsa");
+  const images = normalizeImages(base64OrImages, mimeType).slice(0, 3);
+  const content = [{ type: "text", text: prompt }];
+  for (const img of images) {
+    content.push({ type: "image_url", image_url: { url: `data:${img.mimeType};base64,${img.base64}` } });
+  }
+  return fetchWithTimeout(
+    "https://api.groq.com/openai/v1/chat/completions",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content }],
+        max_tokens: Math.min(maxTokens, 3000),
+        temperature,
+        reasoning_effort: "none",
       }),
     },
     timeoutMs,
@@ -240,11 +235,16 @@ export async function runChain(steps, { deadline, log = () => {}, attempts = [],
     try {
       const res = await step.call(ms);
       if (res.ok) {
-        const text = step.parse(await res.json());
+        const json = await res.json();
+        const text = step.parse(json);
         if (text) {
           attempts.push({ provider: step.provider, ok: true });
-          log(`${step.label} ok`);
-          return { text, label: step.label, provider: step.provider, index: i, reason };
+          // Redirectari tacute (ex. 2.5 Flash → 3.5 Flash-Lite): eticheta arata modelul REAL
+          const mv = typeof json?.modelVersion === "string" ? json.modelVersion : "";
+          const redirected = mv && step.model && !mv.startsWith(step.model);
+          const label = redirected ? `${step.label} → ${mv}` : step.label;
+          log(`${label} ok`);
+          return { text, label, provider: step.provider, index: i, reason, ...(mv ? { modelVersion: mv } : {}) };
         }
         err = "raspuns gol";
       } else {
@@ -262,45 +262,45 @@ export async function runChain(steps, { deadline, log = () => {}, attempts = [],
 }
 
 // ── Pasi standard pentru vision (Diagnostic / Identificare) ────────────────────
-// Ordine: Gemini 2.5 Flash (cheia 1, cea mai buna calitate masurata) → 3.5 Flash-Lite pe aceeasi
-// cheie (cota separata, ~5 s) → 2.5 Flash cheia 2 → Pixtral → Grok 4.3 (lent, 9–17 s, ultimul).
+// Ordine (2026-12-02): Gemini 3.8 Flash (cel mai bun, dar des 503 „high demand” → timp scurt)
+// → 3.5 Flash-Lite cheia 1 (~1–5 s) → 3.5 Flash-Lite cheia 2 (cota separata) → Groq Qwen 3.8
+// vision (alt furnizor, 1000/zi). Fiecare pas primeste min(maxMs, timpul ramas din buget).
 // images: array {base64,mimeType} SAU base64 + mimeType. geminiBlocked = cota cheii 1 atinsa.
-// liteFirst: incepe cu 3.5 Flash-Lite (500/zi) ca sa lase 2.5 Flash (doar 20/zi) pt diagnostic.
+// liteFirst: incepe cu Flash-Lite (identificare: viteza conteaza mai mult decat finetea).
 export function visionSteps(
   images,
   mimeType,
   prompt,
   opts,
-  { geminiBlocked = false, primaryMs = 25000, liteFirst = false } = {},
+  { geminiBlocked = false, primaryMs = 15000, liteFirst = false } = {},
 ) {
   const K1 = process.env.GOOGLE_AI_API_KEY;
   const K2 = process.env.GOOGLE_AI_API_KEY_2;
-  const MISTRAL = process.env.MISTRAL_API_KEY;
-  const XAI = process.env.XAI_API_KEY;
+  const GROQ = process.env.GROQ_API_KEY;
   const gem = (key, model, provider, label, maxMs, enabled, skipReason = "") => ({
     provider,
     label,
+    model,
     maxMs,
     enabled,
     skipReason,
     call: (ms) => callGemini(key, model, images, mimeType, prompt, ms, opts),
     parse: geminiText,
   });
-  const oai = (endpoint, key, model, provider, label, maxMs) => ({
-    provider,
-    label,
-    maxMs,
-    enabled: !!key,
-    call: (ms) => callOpenAIVision(endpoint, key, model, images, mimeType, prompt, ms, opts),
-    parse: openaiText,
-  });
   const flash = gem(K1, MODELS.geminiFlash, "gemini", LABELS.geminiFlash, primaryMs, !!K1 && !geminiBlocked, geminiBlocked ? "quota" : "");
-  const lite = gem(K1, MODELS.geminiLite, "gemini_lite", LABELS.geminiLite, liteFirst ? primaryMs : 15000, !!K1);
+  const lite = gem(K1, MODELS.geminiLite, "gemini_lite", LABELS.geminiLite, liteFirst ? Math.max(primaryMs, 20000) : 20000, !!K1);
   return [
     ...(liteFirst ? [lite, flash] : [flash, lite]),
-    gem(K2, MODELS.geminiFlash, "gemini2", LABELS.geminiFlash + " (cheia 2)", 25000, !!K2),
-    oai("https://api.mistral.ai/v1/chat/completions", MISTRAL, MODELS.mistralVision, "mistral", LABELS.mistralVision, 20000),
-    oai("https://api.x.ai/v1/chat/completions", XAI, MODELS.xaiVision, "xai", LABELS.xaiVision, 25000),
+    gem(K2, MODELS.geminiLite, "gemini_lite2", LABELS.geminiLite + " (cheia 2)", 20000, !!K2),
+    {
+      provider: "groq_vision",
+      label: LABELS.groqVision,
+      model: MODELS.groqVision,
+      maxMs: 25000,
+      enabled: !!GROQ,
+      call: (ms) => callGroqVision(MODELS.groqVision, images, mimeType, prompt, ms, opts),
+      parse: openaiText,
+    },
   ];
 }
 
@@ -313,6 +313,7 @@ export function textSteps(messages, { maxTokens = 8192, temperature = 0.3 } = {}
   const gem = (key, provider) => ({
     provider,
     label: LABELS.geminiLite,
+    model: MODELS.geminiLite,
     enabled: !!key,
     maxMs: 25000,
     call: (ms) => callGeminiText(key, MODELS.geminiLite, messages, ms, opts),
@@ -336,7 +337,7 @@ export function textSteps(messages, { maxTokens = 8192, temperature = 0.3 } = {}
       parse: openaiText,
     },
     // Gemini Lite: cheia 2 intai (cheia 1 e rezervata diagnosticului foto)
-    geminiLite2: gem(K2, "gemini_lite"),
+    geminiLite2: gem(K2, "gemini_lite2"),
     geminiLite1: gem(K1, "gemini_lite"),
   };
 }

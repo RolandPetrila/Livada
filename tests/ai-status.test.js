@@ -52,13 +52,15 @@ describe("ai-status API route", () => {
     expect(data.status).not.toHaveProperty("github_models");
   });
 
-  it("mapeaza cheile la boolean (fara valori expuse); gemini_lite = oricare cheie Gemini", async () => {
+  it("mapeaza cheile la boolean (fara valori expuse); cheia 2 = furnizor separat gemini_lite2", async () => {
     process.env.GROQ_API_KEY = "secret-groq";
     process.env.GOOGLE_AI_API_KEY_2 = "secret-g2";
     const { data } = await get();
     expect(data.status.groq).toBe(true);
+    expect(data.status.groq_vision).toBe(true);
     expect(data.status.gemini).toBe(false);
-    expect(data.status.gemini_lite).toBe(true);
+    expect(data.status.gemini_lite).toBe(false);
+    expect(data.status.gemini_lite2).toBe(true);
     expect(JSON.stringify(data)).not.toContain("secret");
   });
 
@@ -71,15 +73,16 @@ describe("ai-status API route", () => {
 
   it("ultimul apel real esuat → status false chiar daca cheia exista (fara 'verde fals')", async () => {
     process.env.GROQ_API_KEY = "k";
-    process.env.MISTRAL_API_KEY = "m";
     mockHealth.mockResolvedValue({
       groq: { ok: false, at: 1, err: "404 model_not_found" },
-      mistral: { ok: true, at: 2 },
+      groq_vision: { ok: true, at: 2 },
     });
     const { data } = await get();
     expect(data.keys.groq).toBe(true);
     expect(data.status.groq).toBe(false);
-    expect(data.status.mistral).toBe(true);
+    expect(data.status.groq_vision).toBe(true);
+    expect(data.keys.mistral).toBeUndefined(); // scos din lant (API doar platit)
+    expect(data.keys.xai).toBeUndefined();
     expect(data.health.groq.err).toMatch(/404/);
   });
 
