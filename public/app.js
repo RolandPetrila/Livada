@@ -33,50 +33,149 @@ var CAL_NAV_DEBOUNCE_MS = 80;
 var LIVADA_LAT = 46.164779;
 var LIVADA_LON = 20.716786;
 
-// ====== TAB SWITCHING ======
-$$(".tab[data-tab]").forEach(function (tab) {
-  tab.setAttribute("role", "tab");
-  tab.setAttribute(
-    "aria-selected",
-    tab.classList.contains("active") ? "true" : "false",
-  );
-  tab.setAttribute("tabindex", tab.classList.contains("active") ? "0" : "-1");
-  tab.addEventListener("click", function () {
-    try {
-      $$(".tab").forEach(function (t) {
-        t.classList.remove("active");
-        t.setAttribute("aria-selected", "false");
-        t.setAttribute("tabindex", "-1");
-      });
-      $$(".tab-content").forEach(function (tc) {
-        tc.classList.remove("active");
-      });
-      tab.classList.add("active");
-      tab.setAttribute("aria-selected", "true");
-      tab.setAttribute("tabindex", "0");
-      var target = document.getElementById(tab.dataset.tab);
-      if (target) target.classList.add("active");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      tab.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-        inline: "center",
-      });
-      try {
-        injectSpeciesTools(tab.dataset.tab);
-      } catch (e) {
-        livadaLog("ERR", "injectSpeciesTools", "FAIL", e.message);
-      }
-      if (searchInput.value.trim().length >= 2)
-        highlightInActiveTab(searchInput.value.trim());
-      livadaLog("NAV", tab.dataset.tab, "OK");
-    } catch (e) {
-      livadaLog("ERR", "tab-switch", "FAIL", e.message);
+// ====== NAVIGATIE (restructurare 2026-12, D4) ======
+// Sursa unica pentru meniul ☰, titlul din antet, cautare si sugestii.
+// ID-urile sectiunilor = id-urile `.tab-content` (neschimbate).
+var NAV_SECTIONS = [
+  {
+    grup: "Principal",
+    items: [
+      ["azi", "🌱", "Azi"],
+      ["ai-general", "🤖", "AI"],
+      ["plan-livada", "📋", "Plan Livadă"],
+    ],
+  },
+  {
+    grup: "Sâmburoase",
+    items: [
+      ["cires", "🍒", "Cireș"],
+      ["visin", "🫓", "Vișin"],
+      ["cais", "🟠", "Cais"],
+      ["piersic", "🍑", "Piersic"],
+      ["prun", "🫐", "Prun"],
+      ["migdal", "🥜", "Migdal"],
+    ],
+  },
+  {
+    grup: "Semințoase",
+    items: [
+      ["par-clapp", "🍐", "Păr Clapp"],
+      ["par-williams", "🍐", "Păr Williams"],
+      ["par-hosui", "🍐", "Păr Hosui"],
+      ["par-napoca", "🍐", "Păr Napoca"],
+      ["mar-florina", "🍎", "Măr Florina"],
+      ["mar-golden", "🍏", "Măr Golden"],
+    ],
+  },
+  {
+    grup: "Arbuști",
+    items: [
+      ["zmeur", "🔴", "Zmeur"],
+      ["zmeur-galben", "🔷", "Zmeur Galben"],
+      ["mur", "⚫", "Mur"],
+      ["mur-copac", "🌳", "Mur Copac"],
+      ["afin", "🔵", "Afin"],
+    ],
+  },
+  {
+    grup: "Altele",
+    items: [
+      ["alun", "🌰", "Alun"],
+      ["rodiu", "🌿", "Rodiu"],
+      ["kaki", "🍊", "Kaki"],
+    ],
+  },
+  { grup: "Referință", items: [["glosar-pomicol", "📖", "Glosar"]] },
+];
+
+// Module (ferestre) = inventarul real din Faza 4. Actiunile se apeleaza la click
+// (functiile sunt declarate mai jos in fisier).
+var NAV_MODULES = [
+  ["calculator", "🧮", "Calculator", function () { openModal("calculator"); }],
+  ["jurnal", "📓", "Jurnal", function () { openModal("jurnal"); }],
+  ["calendar", "📅", "Calendar", function () { openModal("calendar"); }],
+  ["meteo", "🌤️", "Meteo", function () { openModal("meteo"); }],
+  ["diagnose", "📸", "Diagnostic AI", function () { openDiagnoseModal(); }],
+  ["ask", "💬", "Întreabă AI", function () { openAskModal(); }],
+  ["gallery", "🖼️", "Galerie foto", function () { openGalleryModal(); }],
+  ["checklist", "✅", "Checklist stropire", function () { openChecklist(); }],
+  ["planner", "🗓️", "Planner 7 zile", function () { openWeeklyPlanner(); }],
+  ["inspection", "🔍", "Tură inspecție", function () { openInspectionChecklist(); }],
+  ["treemap", "🗺️", "Hartă pomi", function () { openTreeMapModal(); }],
+  ["comparator", "⚖️", "Comparator specii", function () { openModal("comparator"); }],
+  ["costs", "💰", "Costuri", function () { openCostTracker(); }],
+  ["export", "📤", "Export PDF", function () { exportPDF(); }],
+];
+
+function navInfo(id) {
+  for (var g = 0; g < NAV_SECTIONS.length; g++) {
+    var it = NAV_SECTIONS[g].items;
+    for (var i = 0; i < it.length; i++) {
+      if (it[i][0] === id) return { id: id, icon: it[i][1], label: it[i][2], grup: NAV_SECTIONS[g].grup };
     }
-  });
-});
+  }
+  return null;
+}
+
+// Normalizare pentru filtrare fara diacritice („cires” gaseste „Cireș”)
+function navNorm(s) {
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+var _activeTabId = "azi";
+
+// Activeaza o sectiune. Toate locurile care schimbau tab-ul (click pe bara, cautare,
+// sugestii, scurtaturi, recente) trec prin aici. Comportamentele legate de click pe un
+// tab (ex. reimprospatarea „Azi”) sunt mutate aici, ca sa nu depinda de bara veche.
+function activateTab(id, opts) {
+  opts = opts || {};
+  var target = document.getElementById(id);
+  if (!target || !target.classList.contains("tab-content")) return false;
+  try {
+    $$(".tab-content").forEach(function (tc) {
+      tc.classList.remove("active");
+    });
+    target.classList.add("active");
+    _activeTabId = id;
+    var info = navInfo(id);
+    var titleEl = document.getElementById("appSectionTitle");
+    if (titleEl && info) titleEl.textContent = info.icon + " " + info.label;
+    $$(".nav-card[data-tab]").forEach(function (c) {
+      var on = c.dataset.tab === id;
+      c.classList.toggle("active", on);
+      if (on) c.setAttribute("aria-current", "page");
+      else c.removeAttribute("aria-current");
+    });
+    if (!opts.noScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      injectSpeciesTools(id);
+    } catch (e) {
+      livadaLog("ERR", "injectSpeciesTools", "FAIL", e.message);
+    }
+    try {
+      if (searchInput.value.trim().length >= 2) highlightInActiveTab(searchInput.value.trim());
+    } catch (e) {
+      /* cautarea nu e inca initializata */
+    }
+    // Fostul listener „click pe tab-ul Azi” (initNewFeatures): reimprospatare la fiecare activare
+    if (id === "azi" && typeof initDashboardAzi === "function")
+      setTimeout(initDashboardAzi, 50);
+    document.dispatchEvent(new CustomEvent("livada:tabchange", { detail: { id: id } }));
+    livadaLog("NAV", id, "OK");
+  } catch (e) {
+    livadaLog("ERR", "tab-switch", "FAIL", e.message);
+  }
+  return true;
+}
 $$(".tab-content").forEach(function (tc) {
-  tc.setAttribute("role", "tabpanel");
+  tc.setAttribute("role", "region");
+  var info = navInfo(tc.id);
+  if (info) tc.setAttribute("aria-label", info.label);
+  if (tc.classList.contains("active")) _activeTabId = tc.id;
 });
 
 // ====== COLLAPSIBLE SECTIONS ======
@@ -197,7 +296,7 @@ function highlightInActiveTab(query) {
 function doSearch() {
   var q = searchInput.value.trim().toLowerCase();
   clearSearchHighlights();
-  $$(".tab").forEach(function (t) {
+  $$(".nav-card[data-tab]").forEach(function (t) {
     t.classList.remove("search-match");
   });
   if (q.length < 2) {
@@ -209,8 +308,8 @@ function doSearch() {
     var cached = _tabSearchCache[tc.id] || tc.textContent.toLowerCase();
     if (cached.includes(q)) {
       totalMatches++;
-      var tabBtn = document.querySelector('.tab[data-tab="' + tc.id + '"]');
-      if (tabBtn) tabBtn.classList.add("search-match");
+      var tabCard = document.querySelector('.nav-card[data-tab="' + tc.id + '"]');
+      if (tabCard) tabCard.classList.add("search-match");
     }
   });
   var inTab = highlightInActiveTab(q);
@@ -225,7 +324,7 @@ function doSearch() {
 function clearSearch() {
   searchInput.value = "";
   searchCount.textContent = "";
-  $$(".tab").forEach(function (t) {
+  $$(".nav-card[data-tab]").forEach(function (t) {
     t.classList.remove("search-match");
   });
   clearSearchHighlights();
@@ -255,11 +354,14 @@ function buildSearchIndex() {
     });
   }
 
-  $$(".tab[data-tab]").forEach(function (tab) {
-    var tabId = tab.dataset.tab;
-    var iconEl = tab.querySelector(".tab-icon");
-    var icon = iconEl ? iconEl.textContent : "";
-    var tabName = tab.textContent.replace(icon, "").trim();
+  var navItems = [];
+  NAV_SECTIONS.forEach(function (g) {
+    navItems = navItems.concat(g.items);
+  });
+  navItems.forEach(function (it) {
+    var tabId = it[0];
+    var icon = it[1];
+    var tabName = it[2];
     addEntry(tabName, tabId, "Specie", null, icon, 10);
 
     var content = document.getElementById(tabId);
@@ -331,15 +433,9 @@ function showSuggestions(q) {
   box._results = results;
   var html = results
     .map(function (r, i) {
-      var tabEl = document.querySelector('.tab[data-tab="' + r.tabId + '"]');
-      var tabIcon = tabEl
-        ? tabEl.querySelector(".tab-icon")
-          ? tabEl.querySelector(".tab-icon").textContent
-          : ""
-        : "";
-      var tabLabel = tabEl
-        ? tabEl.textContent.replace(tabIcon, "").trim()
-        : r.tabId;
+      var nav = navInfo(r.tabId);
+      var tabIcon = nav ? nav.icon : "";
+      var tabLabel = nav ? nav.label : r.tabId;
       return (
         '<div class="search-suggestion" onclick="pickSuggestion(' +
         i +
@@ -370,8 +466,7 @@ function pickSuggestion(idx) {
   searchInput.value = "";
   searchCount.textContent = "";
   // Switch tab
-  var tabBtn = document.querySelector('.tab[data-tab="' + item.tabId + '"]');
-  if (tabBtn) tabBtn.click();
+  activateTab(item.tabId);
   // Scroll to element after tab switch
   if (item.el) {
     setTimeout(function () {
@@ -6315,11 +6410,7 @@ async function livadaEnsurePushSubscription() {
   initDashboardAzi();
   updateOnlineStatus();
 
-  // Tab switch — also init Azi when switching to it
-  document.addEventListener("click", function (e) {
-    var tab = e.target.closest('.tab[data-tab="azi"]');
-    if (tab) setTimeout(initDashboardAzi, 50);
-  });
+  // (Reimprospatarea „Azi” la activare e acum in activateTab — restructurare 2026-12)
   // Check alerts
   setTimeout(function () {
     checkAlerts().catch(function (e) {
@@ -6420,13 +6511,11 @@ async function livadaEnsurePushSubscription() {
       openModal("meteo");
     },
     a: function () {
-      var tab = document.querySelector('[data-tab="ai-general"]');
-      if (tab) tab.click();
+      activateTab("ai-general");
     },
     k: function () {
       // Deschide prima sectiune vizibila de specii sau tab-ul azi
-      var tab = document.querySelector('[data-tab="azi"]');
-      if (tab) tab.click();
+      activateTab("azi");
     },
     "/": function () {
       // Focus pe search global daca exista, altfel jurnal
@@ -9020,3 +9109,328 @@ function filterGlosar(q) {
   }
 }
 // ====== END GLOSAR POMICOL ======
+
+// ====== MENIU ☰ (restructurare 2026-12, D4) ======
+// Overlay pe tot ecranul: filtru + grila de carduri (Principal, Module, Specii pe grupe,
+// Referinta, Setari). Inchidere: ✕, Esc, butonul Inapoi (history), tap pe card.
+(function initNavMenu() {
+  var menu = document.getElementById("navMenu");
+  var body = document.getElementById("navMenuBody");
+  var filter = document.getElementById("navMenuFilter");
+  var btn = document.getElementById("btnMenu");
+  var btnClose = document.getElementById("navMenuClose");
+  if (!menu || !body || !filter || !btn) return;
+
+  var _open = false;
+  var _pushed = false;
+  var _lastFocus = null;
+  // Inchiderea cu history.back() nu trebuie sa restaureze scroll-ul vechi peste sectiunea noua
+  try {
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  } catch (e) {
+    /* ignore */
+  }
+
+  function card(attrs, icon, label) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "nav-card";
+    Object.keys(attrs).forEach(function (k) {
+      b.setAttribute(k, attrs[k]);
+    });
+    var i = document.createElement("span");
+    i.className = "nc-icon";
+    i.setAttribute("aria-hidden", "true");
+    i.textContent = icon;
+    var l = document.createElement("span");
+    l.className = "nc-label";
+    l.textContent = label;
+    b.appendChild(i);
+    b.appendChild(l);
+    b.dataset.search = navNorm(label);
+    return b;
+  }
+
+  function section(title, cards, extraClass) {
+    var wrap = document.createElement("section");
+    wrap.className = "nav-sec" + (extraClass ? " " + extraClass : "");
+    var h = document.createElement("h3");
+    h.className = "nav-sec-title";
+    h.textContent = title;
+    var grid = document.createElement("div");
+    grid.className = "nav-grid";
+    cards.forEach(function (c) {
+      grid.appendChild(c);
+    });
+    wrap.appendChild(h);
+    wrap.appendChild(grid);
+    body.appendChild(wrap);
+    return wrap;
+  }
+
+  function build() {
+    body.textContent = "";
+    var principal = NAV_SECTIONS[0];
+    section(
+      principal.grup,
+      principal.items.map(function (it) {
+        return card({ "data-tab": it[0] }, it[1], it[2]);
+      }),
+    );
+    section(
+      "Module",
+      NAV_MODULES.map(function (m) {
+        return card({ "data-module": m[0] }, m[1], m[2]);
+      }),
+    );
+    NAV_SECTIONS.slice(1).forEach(function (g) {
+      section(
+        g.grup,
+        g.items.map(function (it) {
+          return card({ "data-tab": it[0] }, it[1], it[2]);
+        }),
+      );
+    });
+    buildSettings();
+    markActive();
+  }
+
+  function settingCard(key, icon, label, opts) {
+    var c = card({ "data-setting": key }, icon, label);
+    if (opts && opts.toggle) {
+      c.setAttribute("role", "switch");
+      c.setAttribute("aria-checked", opts.on ? "true" : "false");
+      c.classList.add("nav-switch");
+    }
+    return c;
+  }
+
+  function themeLabel() {
+    var m = localStorage.getItem("livada-theme") || "dark";
+    return "Temă: " + (m === "light" ? "Luminoasă" : m === "auto" ? "Auto" : "Întunecată");
+  }
+
+  function buildSettings() {
+    var cards = [];
+    if (window.LivadaMarcaje) {
+      cards.push(
+        settingCard("marcaje", "📍", "Mod marcaje", {
+          toggle: true,
+          on: window.LivadaMarcaje.isOn(),
+        }),
+      );
+    }
+    cards.push(settingCard("theme", "◐", themeLabel()));
+    cards.push(
+      settingCard("text", "🔠", "Text mărit", {
+        toggle: true,
+        on: document.body.classList.contains("text-large"),
+      }),
+    );
+    cards.push(settingCard("notif", "🔔", "Notificări"));
+    cards.push(settingCard("search", "🔎", "Caută în conținut"));
+    cards.push(settingCard("info", "ⓘ", "Info versiune"));
+    section("Setări", cards, "nav-sec-settings");
+  }
+
+  function markActive() {
+    $$(".nav-card[data-tab]").forEach(function (c) {
+      var on = c.dataset.tab === _activeTabId;
+      c.classList.toggle("active", on);
+      if (on) c.setAttribute("aria-current", "page");
+      else c.removeAttribute("aria-current");
+    });
+  }
+
+  function applyFilter(q) {
+    var nq = navNorm(q);
+    $$("#navMenuBody .nav-sec").forEach(function (sec) {
+      var any = false;
+      sec.querySelectorAll(".nav-card").forEach(function (c) {
+        var show = !nq || c.dataset.search.indexOf(nq) !== -1;
+        c.hidden = !show;
+        if (show) any = true;
+      });
+      sec.hidden = !any;
+    });
+  }
+
+  function focusables() {
+    return Array.prototype.filter.call(
+      menu.querySelectorAll("button, input"),
+      function (el) {
+        return !el.hidden && el.offsetParent !== null;
+      },
+    );
+  }
+
+  function refreshSettings() {
+    var old = body.querySelector(".nav-sec-settings");
+    if (old) old.remove();
+    buildSettings();
+  }
+
+  function open() {
+    if (_open) return;
+    _open = true;
+    _lastFocus = document.activeElement;
+    refreshSettings();
+    markActive();
+    filter.value = "";
+    applyFilter("");
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    document.body.classList.add("nav-open");
+    try {
+      history.pushState({ livadaNav: true }, "");
+      _pushed = true;
+    } catch (e) {
+      _pushed = false;
+    }
+    setTimeout(function () {
+      if (btnClose) btnClose.focus();
+    }, 30);
+    livadaLog("NAV", "menu", "open");
+  }
+
+  // fromPop = inchis de butonul Inapoi (intrarea din istoric a fost deja consumata)
+  function close(fromPop, keepFocus) {
+    if (!_open) return;
+    _open = false;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("nav-open");
+    if (_pushed && !fromPop) {
+      try {
+        history.back();
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    _pushed = false;
+    if (!keepFocus && _lastFocus && _lastFocus.focus) _lastFocus.focus();
+    _lastFocus = null;
+  }
+
+  btn.addEventListener("click", function () {
+    if (_open) close();
+    else open();
+  });
+  if (btnClose)
+    btnClose.addEventListener("click", function () {
+      close();
+    });
+  window.addEventListener("popstate", function () {
+    if (_open) close(true);
+  });
+  filter.addEventListener("input", function () {
+    applyFilter(filter.value);
+  });
+  filter.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      var first = menu.querySelector(".nav-card:not([hidden])");
+      var sec = first && first.closest(".nav-sec");
+      if (first && sec && !sec.hidden) first.click();
+    }
+  });
+
+  document.addEventListener(
+    "keydown",
+    function (e) {
+      if (_open && e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        close();
+      }
+    },
+    true,
+  );
+  menu.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.key === "Tab") {
+      var f = focusables();
+      if (!f.length) return;
+      var first = f[0];
+      var last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  body.addEventListener("click", function (e) {
+    var c = e.target.closest(".nav-card");
+    if (!c) return;
+    if (c.dataset.tab) {
+      close(false, true);
+      activateTab(c.dataset.tab);
+      return;
+    }
+    if (c.dataset.module) {
+      var mod = NAV_MODULES.filter(function (m) {
+        return m[0] === c.dataset.module;
+      })[0];
+      close(false, true);
+      if (mod) {
+        try {
+          mod[3]();
+        } catch (err) {
+          livadaLog("ERR", "menu-module", "FAIL", mod[0] + ": " + err.message);
+          showToast("Nu am putut deschide „" + mod[2] + "”.");
+        }
+      }
+      return;
+    }
+    var s = c.dataset.setting;
+    if (s === "marcaje" && window.LivadaMarcaje) {
+      var on = window.LivadaMarcaje.setOn(!window.LivadaMarcaje.isOn());
+      c.setAttribute("aria-checked", on ? "true" : "false");
+    } else if (s === "theme") {
+      if (typeof btnTheme !== "undefined") btnTheme.click();
+      c.querySelector(".nc-label").textContent = themeLabel();
+    } else if (s === "text") {
+      toggleTextSize();
+      c.setAttribute(
+        "aria-checked",
+        document.body.classList.contains("text-large") ? "true" : "false",
+      );
+    } else if (s === "notif") {
+      close(false, true);
+      requestLivadaNotifPermission();
+    } else if (s === "search") {
+      close(false, true);
+      if (!searchPanel.classList.contains("open")) btnSearch.click();
+      else searchInput.focus();
+    } else if (s === "info") {
+      close(false, true);
+      showAppInfo();
+    }
+  });
+
+  // Inaltimea reala a antetului (safe-area pe iPhone) → --header-h pentru panoul de cautare
+  function syncHeaderH() {
+    var h = document.querySelector(".app-header");
+    if (h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
+  }
+  syncHeaderH();
+  window.addEventListener("resize", syncHeaderH);
+  window.addEventListener("orientationchange", syncHeaderH);
+
+  build();
+  window.LivadaNav = {
+    open: open,
+    close: close,
+    isOpen: function () {
+      return _open;
+    },
+    refreshSettings: refreshSettings,
+  };
+})();
