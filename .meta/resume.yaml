@@ -4,13 +4,13 @@
 meta:
   schema_version: "1.0"
   format: "current_event = DOAR ultimul eveniment (se inlocuieste, nu se adauga); istoricul e in jurnalul planului"
-  updated_at: "2026-12-02"
+  updated_at: "2026-12-03"
 
 current_event:
-  data: "2026-12-02"
-  rezumat: "Restructurare 2026-12 (ADR 023): curatenie + docs/ (ROADMAP, CHANGELOG, 23 ADR, audit 12 categorii) in main; meniu ☰ + Marcaje (pin/chenar/sync) pe branch feat/meniu-marcaje, verificate pe preview; mediu nativ instalat."
-  urmeaza: "Roland: test pe telefon (meniu ☰ + Mod marcaje) si decizie pe AU-3-1 (sectiunile I–Y in aplicatie). Apoi cei 5 itemi P0 din docs/ROADMAP.md (push nelivrat, jurnal care pierde campuri, XSS jurnal)."
-  reluare: ".meta/status.yaml + ISSUES.md"
+  data: "2026-12-03"
+  rezumat: "Sesiunea 2026-12-02 incheiata, totul in main si in productie (41067a7, CI verde, 344 teste): restructurare ADR 023; 5 P0 audit; push din cron reparat; lant AI foto nou (3.8 Flash → Flash-Lite x2 → Groq Qwen vision); buton AI in 11 module cu conversatii salvate (fara sume de bani); verificare zilnica modele AI; GDD NASA reparat (3632,8); AU-9-2/9-3/9-5 + badge cron fals."
+  urmeaza: "P1 din docs/ROADMAP.md, impreuna: AU-6-4 (restaurare backup: pomi, stoc, setari, livada:tank-volume), AU-10-1 (minificator: + in regex CSS), AU-11-1 (CI pe toate branch-urile + mock-uri conforme @upstash/redis). Apoi: AU-6-3, AU-9-4 (cere confirmare vercel.json), AU-3-2, V4-E3; AU-3-1 cere decizia lui Roland."
+  reluare: "~/.claude/context-snapshots/C--Proiecte-Livada-checkpoint-2026-12-03-0006/snapshot.md"
 
 la_start_sesiune:
   - "Hook-ul SessionStart regenereaza automat .meta/ (si harta) - verifica liniile OK/META/DEPENDINTE din context"
