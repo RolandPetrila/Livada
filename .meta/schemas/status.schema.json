@@ -1,0 +1,158 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": ".meta/status.yaml",
+  "type": "object",
+  "required": [
+    "meta",
+    "proiect",
+    "harta",
+    "issues",
+    "plan",
+    "inbox",
+    "radacina",
+    "memorie",
+    "ultimele_modificari",
+    "refs"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "generated_at",
+        "generator"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "generator": {
+          "type": "string"
+        }
+      }
+    },
+    "harta": {
+      "type": "object",
+      "required": [
+        "total_fisiere",
+        "fara_descriere",
+        "descrieri_orfane",
+        "generata_la"
+      ],
+      "properties": {
+        "total_fisiere": {
+          "type": "integer"
+        },
+        "fara_descriere": {
+          "type": "integer"
+        },
+        "descrieri_orfane": {
+          "type": "integer"
+        },
+        "generata_la": {
+          "type": "string"
+        }
+      }
+    },
+    "issues": {
+      "type": "object",
+      "required": [
+        "deschise",
+        "lista"
+      ],
+      "properties": {
+        "deschise": {
+          "type": "integer"
+        },
+        "lista": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "nr",
+              "prioritate",
+              "problema"
+            ],
+            "properties": {
+              "nr": {
+                "type": "integer"
+              },
+              "prioritate": {
+                "type": "string"
+              },
+              "problema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": [
+        "fisier",
+        "pasi_bifati",
+        "pasi_nebifati",
+        "ultima_intrare_jurnal"
+      ],
+      "properties": {
+        "pasi_bifati": {
+          "type": "integer"
+        },
+        "pasi_nebifati": {
+          "type": "integer"
+        }
+      }
+    },
+    "inbox": {
+      "type": "object",
+      "required": [
+        "folder",
+        "in_asteptare"
+      ],
+      "properties": {
+        "in_asteptare": {
+          "type": "integer"
+        }
+      }
+    },
+    "radacina": {
+      "type": "object",
+      "required": [
+        "fisiere_in_plus"
+      ],
+      "properties": {
+        "fisiere_in_plus": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ultimele_modificari": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "fisier",
+          "modificat"
+        ]
+      }
+    },
+    "refs": {
+      "type": "object",
+      "required": [
+        "resume",
+        "harta",
+        "issues",
+        "plan",
+        "runbook"
+      ]
+    }
+  }
+}

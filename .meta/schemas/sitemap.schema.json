@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": ".meta/sitemap.yaml (generat de genereaza_harta.py)",
+  "type": "object",
+  "required": [
+    "meta",
+    "folders"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "generated_at",
+        "generator",
+        "max_depth"
+      ]
+    },
+    "folders": {
+      "type": "object"
+    }
+  }
+}

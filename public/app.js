@@ -33,50 +33,149 @@ var CAL_NAV_DEBOUNCE_MS = 80;
 var LIVADA_LAT = 46.164779;
 var LIVADA_LON = 20.716786;
 
-// ====== TAB SWITCHING ======
-$$(".tab[data-tab]").forEach(function (tab) {
-  tab.setAttribute("role", "tab");
-  tab.setAttribute(
-    "aria-selected",
-    tab.classList.contains("active") ? "true" : "false",
-  );
-  tab.setAttribute("tabindex", tab.classList.contains("active") ? "0" : "-1");
-  tab.addEventListener("click", function () {
-    try {
-      $$(".tab").forEach(function (t) {
-        t.classList.remove("active");
-        t.setAttribute("aria-selected", "false");
-        t.setAttribute("tabindex", "-1");
-      });
-      $$(".tab-content").forEach(function (tc) {
-        tc.classList.remove("active");
-      });
-      tab.classList.add("active");
-      tab.setAttribute("aria-selected", "true");
-      tab.setAttribute("tabindex", "0");
-      var target = document.getElementById(tab.dataset.tab);
-      if (target) target.classList.add("active");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      tab.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-        inline: "center",
-      });
-      try {
-        injectSpeciesTools(tab.dataset.tab);
-      } catch (e) {
-        livadaLog("ERR", "injectSpeciesTools", "FAIL", e.message);
-      }
-      if (searchInput.value.trim().length >= 2)
-        highlightInActiveTab(searchInput.value.trim());
-      livadaLog("NAV", tab.dataset.tab, "OK");
-    } catch (e) {
-      livadaLog("ERR", "tab-switch", "FAIL", e.message);
+// ====== NAVIGATIE (restructurare 2026-12, D4) ======
+// Sursa unica pentru meniul ☰, titlul din antet, cautare si sugestii.
+// ID-urile sectiunilor = id-urile `.tab-content` (neschimbate).
+var NAV_SECTIONS = [
+  {
+    grup: "Principal",
+    items: [
+      ["azi", "🌱", "Azi"],
+      ["ai-general", "🤖", "AI"],
+      ["plan-livada", "📋", "Plan Livadă"],
+    ],
+  },
+  {
+    grup: "Sâmburoase",
+    items: [
+      ["cires", "🍒", "Cireș"],
+      ["visin", "🫓", "Vișin"],
+      ["cais", "🟠", "Cais"],
+      ["piersic", "🍑", "Piersic"],
+      ["prun", "🫐", "Prun"],
+      ["migdal", "🥜", "Migdal"],
+    ],
+  },
+  {
+    grup: "Semințoase",
+    items: [
+      ["par-clapp", "🍐", "Păr Clapp"],
+      ["par-williams", "🍐", "Păr Williams"],
+      ["par-hosui", "🍐", "Păr Hosui"],
+      ["par-napoca", "🍐", "Păr Napoca"],
+      ["mar-florina", "🍎", "Măr Florina"],
+      ["mar-golden", "🍏", "Măr Golden"],
+    ],
+  },
+  {
+    grup: "Arbuști",
+    items: [
+      ["zmeur", "🔴", "Zmeur"],
+      ["zmeur-galben", "🔷", "Zmeur Galben"],
+      ["mur", "⚫", "Mur"],
+      ["mur-copac", "🌳", "Mur Copac"],
+      ["afin", "🔵", "Afin"],
+    ],
+  },
+  {
+    grup: "Altele",
+    items: [
+      ["alun", "🌰", "Alun"],
+      ["rodiu", "🌿", "Rodiu"],
+      ["kaki", "🍊", "Kaki"],
+    ],
+  },
+  { grup: "Referință", items: [["glosar-pomicol", "📖", "Glosar"]] },
+];
+
+// Module (ferestre) = inventarul real din Faza 4. Actiunile se apeleaza la click
+// (functiile sunt declarate mai jos in fisier).
+var NAV_MODULES = [
+  ["calculator", "🧮", "Calculator", function () { openModal("calculator"); }],
+  ["jurnal", "📓", "Jurnal", function () { openModal("jurnal"); }],
+  ["calendar", "📅", "Calendar", function () { openModal("calendar"); }],
+  ["meteo", "🌤️", "Meteo", function () { openModal("meteo"); }],
+  ["diagnose", "📸", "Diagnostic AI", function () { openDiagnoseModal(); }],
+  ["ask", "💬", "Întreabă AI", function () { openAskModal(); }],
+  ["gallery", "🖼️", "Galerie foto", function () { openGalleryModal(); }],
+  ["checklist", "✅", "Checklist stropire", function () { openChecklist(); }],
+  ["planner", "🗓️", "Planner 7 zile", function () { openWeeklyPlanner(); }],
+  ["inspection", "🔍", "Tură inspecție", function () { openInspectionChecklist(); }],
+  ["treemap", "🗺️", "Hartă pomi", function () { openTreeMapModal(); }],
+  ["comparator", "⚖️", "Comparator specii", function () { openModal("comparator"); }],
+  ["costs", "💰", "Costuri", function () { openCostTracker(); }],
+  ["export", "📤", "Export PDF", function () { exportPDF(); }],
+];
+
+function navInfo(id) {
+  for (var g = 0; g < NAV_SECTIONS.length; g++) {
+    var it = NAV_SECTIONS[g].items;
+    for (var i = 0; i < it.length; i++) {
+      if (it[i][0] === id) return { id: id, icon: it[i][1], label: it[i][2], grup: NAV_SECTIONS[g].grup };
     }
-  });
-});
+  }
+  return null;
+}
+
+// Normalizare pentru filtrare fara diacritice („cires” gaseste „Cireș”)
+function navNorm(s) {
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+var _activeTabId = "azi";
+
+// Activeaza o sectiune. Toate locurile care schimbau tab-ul (click pe bara, cautare,
+// sugestii, scurtaturi, recente) trec prin aici. Comportamentele legate de click pe un
+// tab (ex. reimprospatarea „Azi”) sunt mutate aici, ca sa nu depinda de bara veche.
+function activateTab(id, opts) {
+  opts = opts || {};
+  var target = document.getElementById(id);
+  if (!target || !target.classList.contains("tab-content")) return false;
+  try {
+    $$(".tab-content").forEach(function (tc) {
+      tc.classList.remove("active");
+    });
+    target.classList.add("active");
+    _activeTabId = id;
+    var info = navInfo(id);
+    var titleEl = document.getElementById("appSectionTitle");
+    if (titleEl && info) titleEl.textContent = info.icon + " " + info.label;
+    $$(".nav-card[data-tab]").forEach(function (c) {
+      var on = c.dataset.tab === id;
+      c.classList.toggle("active", on);
+      if (on) c.setAttribute("aria-current", "page");
+      else c.removeAttribute("aria-current");
+    });
+    if (!opts.noScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      injectSpeciesTools(id);
+    } catch (e) {
+      livadaLog("ERR", "injectSpeciesTools", "FAIL", e.message);
+    }
+    try {
+      if (searchInput.value.trim().length >= 2) highlightInActiveTab(searchInput.value.trim());
+    } catch (e) {
+      /* cautarea nu e inca initializata */
+    }
+    // Fostul listener „click pe tab-ul Azi” (initNewFeatures): reimprospatare la fiecare activare
+    if (id === "azi" && typeof initDashboardAzi === "function")
+      setTimeout(initDashboardAzi, 50);
+    document.dispatchEvent(new CustomEvent("livada:tabchange", { detail: { id: id } }));
+    livadaLog("NAV", id, "OK");
+  } catch (e) {
+    livadaLog("ERR", "tab-switch", "FAIL", e.message);
+  }
+  return true;
+}
 $$(".tab-content").forEach(function (tc) {
-  tc.setAttribute("role", "tabpanel");
+  tc.setAttribute("role", "region");
+  var info = navInfo(tc.id);
+  if (info) tc.setAttribute("aria-label", info.label);
+  if (tc.classList.contains("active")) _activeTabId = tc.id;
 });
 
 // ====== COLLAPSIBLE SECTIONS ======
@@ -197,7 +296,7 @@ function highlightInActiveTab(query) {
 function doSearch() {
   var q = searchInput.value.trim().toLowerCase();
   clearSearchHighlights();
-  $$(".tab").forEach(function (t) {
+  $$(".nav-card[data-tab]").forEach(function (t) {
     t.classList.remove("search-match");
   });
   if (q.length < 2) {
@@ -209,8 +308,8 @@ function doSearch() {
     var cached = _tabSearchCache[tc.id] || tc.textContent.toLowerCase();
     if (cached.includes(q)) {
       totalMatches++;
-      var tabBtn = document.querySelector('.tab[data-tab="' + tc.id + '"]');
-      if (tabBtn) tabBtn.classList.add("search-match");
+      var tabCard = document.querySelector('.nav-card[data-tab="' + tc.id + '"]');
+      if (tabCard) tabCard.classList.add("search-match");
     }
   });
   var inTab = highlightInActiveTab(q);
@@ -225,7 +324,7 @@ function doSearch() {
 function clearSearch() {
   searchInput.value = "";
   searchCount.textContent = "";
-  $$(".tab").forEach(function (t) {
+  $$(".nav-card[data-tab]").forEach(function (t) {
     t.classList.remove("search-match");
   });
   clearSearchHighlights();
@@ -255,11 +354,14 @@ function buildSearchIndex() {
     });
   }
 
-  $$(".tab[data-tab]").forEach(function (tab) {
-    var tabId = tab.dataset.tab;
-    var iconEl = tab.querySelector(".tab-icon");
-    var icon = iconEl ? iconEl.textContent : "";
-    var tabName = tab.textContent.replace(icon, "").trim();
+  var navItems = [];
+  NAV_SECTIONS.forEach(function (g) {
+    navItems = navItems.concat(g.items);
+  });
+  navItems.forEach(function (it) {
+    var tabId = it[0];
+    var icon = it[1];
+    var tabName = it[2];
     addEntry(tabName, tabId, "Specie", null, icon, 10);
 
     var content = document.getElementById(tabId);
@@ -331,15 +433,9 @@ function showSuggestions(q) {
   box._results = results;
   var html = results
     .map(function (r, i) {
-      var tabEl = document.querySelector('.tab[data-tab="' + r.tabId + '"]');
-      var tabIcon = tabEl
-        ? tabEl.querySelector(".tab-icon")
-          ? tabEl.querySelector(".tab-icon").textContent
-          : ""
-        : "";
-      var tabLabel = tabEl
-        ? tabEl.textContent.replace(tabIcon, "").trim()
-        : r.tabId;
+      var nav = navInfo(r.tabId);
+      var tabIcon = nav ? nav.icon : "";
+      var tabLabel = nav ? nav.label : r.tabId;
       return (
         '<div class="search-suggestion" onclick="pickSuggestion(' +
         i +
@@ -370,8 +466,7 @@ function pickSuggestion(idx) {
   searchInput.value = "";
   searchCount.textContent = "";
   // Switch tab
-  var tabBtn = document.querySelector('.tab[data-tab="' + item.tabId + '"]');
-  if (tabBtn) tabBtn.click();
+  activateTab(item.tabId);
   // Scroll to element after tab switch
   if (item.el) {
     setTimeout(function () {
@@ -6315,11 +6410,7 @@ async function livadaEnsurePushSubscription() {
   initDashboardAzi();
   updateOnlineStatus();
 
-  // Tab switch — also init Azi when switching to it
-  document.addEventListener("click", function (e) {
-    var tab = e.target.closest('.tab[data-tab="azi"]');
-    if (tab) setTimeout(initDashboardAzi, 50);
-  });
+  // (Reimprospatarea „Azi” la activare e acum in activateTab — restructurare 2026-12)
   // Check alerts
   setTimeout(function () {
     checkAlerts().catch(function (e) {
@@ -6420,13 +6511,11 @@ async function livadaEnsurePushSubscription() {
       openModal("meteo");
     },
     a: function () {
-      var tab = document.querySelector('[data-tab="ai-general"]');
-      if (tab) tab.click();
+      activateTab("ai-general");
     },
     k: function () {
       // Deschide prima sectiune vizibila de specii sau tab-ul azi
-      var tab = document.querySelector('[data-tab="azi"]');
-      if (tab) tab.click();
+      activateTab("azi");
     },
     "/": function () {
       // Focus pe search global daca exista, altfel jurnal
@@ -9020,3 +9109,1305 @@ function filterGlosar(q) {
   }
 }
 // ====== END GLOSAR POMICOL ======
+
+// ====== MENIU ☰ (restructurare 2026-12, D4) ======
+// Overlay pe tot ecranul: filtru + grila de carduri (Principal, Module, Specii pe grupe,
+// Referinta, Setari). Inchidere: ✕, Esc, butonul Inapoi (history), tap pe card.
+(function initNavMenu() {
+  var menu = document.getElementById("navMenu");
+  var body = document.getElementById("navMenuBody");
+  var filter = document.getElementById("navMenuFilter");
+  var btn = document.getElementById("btnMenu");
+  var btnClose = document.getElementById("navMenuClose");
+  if (!menu || !body || !filter || !btn) return;
+
+  var _open = false;
+  var _pushed = false;
+  var _lastFocus = null;
+  // Inchiderea cu history.back() nu trebuie sa restaureze scroll-ul vechi peste sectiunea noua
+  try {
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  } catch (e) {
+    /* ignore */
+  }
+
+  function card(attrs, icon, label) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "nav-card";
+    Object.keys(attrs).forEach(function (k) {
+      b.setAttribute(k, attrs[k]);
+    });
+    var i = document.createElement("span");
+    i.className = "nc-icon";
+    i.setAttribute("aria-hidden", "true");
+    i.textContent = icon;
+    var l = document.createElement("span");
+    l.className = "nc-label";
+    l.textContent = label;
+    b.appendChild(i);
+    b.appendChild(l);
+    b.dataset.search = navNorm(label);
+    return b;
+  }
+
+  function section(title, cards, extraClass) {
+    var wrap = document.createElement("section");
+    wrap.className = "nav-sec" + (extraClass ? " " + extraClass : "");
+    var h = document.createElement("h3");
+    h.className = "nav-sec-title";
+    h.textContent = title;
+    var grid = document.createElement("div");
+    grid.className = "nav-grid";
+    cards.forEach(function (c) {
+      grid.appendChild(c);
+    });
+    wrap.appendChild(h);
+    wrap.appendChild(grid);
+    body.appendChild(wrap);
+    return wrap;
+  }
+
+  function build() {
+    body.textContent = "";
+    var principal = NAV_SECTIONS[0];
+    section(
+      principal.grup,
+      principal.items.map(function (it) {
+        return card({ "data-tab": it[0] }, it[1], it[2]);
+      }),
+    );
+    section(
+      "Module",
+      NAV_MODULES.map(function (m) {
+        return card({ "data-module": m[0] }, m[1], m[2]);
+      }),
+    );
+    NAV_SECTIONS.slice(1).forEach(function (g) {
+      section(
+        g.grup,
+        g.items.map(function (it) {
+          return card({ "data-tab": it[0] }, it[1], it[2]);
+        }),
+      );
+    });
+    buildSettings();
+    markActive();
+  }
+
+  function settingCard(key, icon, label, opts) {
+    var c = card({ "data-setting": key }, icon, label);
+    if (opts && opts.toggle) {
+      c.setAttribute("role", "switch");
+      c.setAttribute("aria-checked", opts.on ? "true" : "false");
+      c.classList.add("nav-switch");
+    }
+    return c;
+  }
+
+  function themeLabel() {
+    var m = localStorage.getItem("livada-theme") || "dark";
+    return "Temă: " + (m === "light" ? "Luminoasă" : m === "auto" ? "Auto" : "Întunecată");
+  }
+
+  function buildSettings() {
+    var cards = [];
+    if (window.LivadaMarcaje) {
+      cards.push(
+        settingCard("marcaje", "📍", "Mod marcaje", {
+          toggle: true,
+          on: window.LivadaMarcaje.isOn(),
+        }),
+      );
+    }
+    cards.push(settingCard("theme", "◐", themeLabel()));
+    cards.push(
+      settingCard("text", "🔠", "Text mărit", {
+        toggle: true,
+        on: document.body.classList.contains("text-large"),
+      }),
+    );
+    cards.push(settingCard("notif", "🔔", "Notificări"));
+    cards.push(settingCard("search", "🔎", "Caută în conținut"));
+    cards.push(settingCard("info", "ⓘ", "Info versiune"));
+    section("Setări", cards, "nav-sec-settings");
+  }
+
+  function markActive() {
+    $$(".nav-card[data-tab]").forEach(function (c) {
+      var on = c.dataset.tab === _activeTabId;
+      c.classList.toggle("active", on);
+      if (on) c.setAttribute("aria-current", "page");
+      else c.removeAttribute("aria-current");
+    });
+  }
+
+  function applyFilter(q) {
+    var nq = navNorm(q);
+    $$("#navMenuBody .nav-sec").forEach(function (sec) {
+      var any = false;
+      sec.querySelectorAll(".nav-card").forEach(function (c) {
+        var show = !nq || c.dataset.search.indexOf(nq) !== -1;
+        c.hidden = !show;
+        if (show) any = true;
+      });
+      sec.hidden = !any;
+    });
+  }
+
+  function focusables() {
+    return Array.prototype.filter.call(
+      menu.querySelectorAll("button, input"),
+      function (el) {
+        return !el.hidden && el.offsetParent !== null;
+      },
+    );
+  }
+
+  function refreshSettings() {
+    var old = body.querySelector(".nav-sec-settings");
+    if (old) old.remove();
+    buildSettings();
+  }
+
+  function open() {
+    if (_open) return;
+    _open = true;
+    _lastFocus = document.activeElement;
+    refreshSettings();
+    markActive();
+    filter.value = "";
+    applyFilter("");
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    document.body.classList.add("nav-open");
+    try {
+      history.pushState({ livadaNav: true }, "");
+      _pushed = true;
+    } catch (e) {
+      _pushed = false;
+    }
+    setTimeout(function () {
+      if (btnClose) btnClose.focus();
+    }, 30);
+    livadaLog("NAV", "menu", "open");
+  }
+
+  // fromPop = inchis de butonul Inapoi (intrarea din istoric a fost deja consumata)
+  function close(fromPop, keepFocus) {
+    if (!_open) return;
+    _open = false;
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("nav-open");
+    if (_pushed && !fromPop) {
+      try {
+        history.back();
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    _pushed = false;
+    if (!keepFocus && _lastFocus && _lastFocus.focus) _lastFocus.focus();
+    _lastFocus = null;
+  }
+
+  btn.addEventListener("click", function () {
+    if (_open) close();
+    else open();
+  });
+  if (btnClose)
+    btnClose.addEventListener("click", function () {
+      close();
+    });
+  window.addEventListener("popstate", function () {
+    if (_open) close(true);
+  });
+  filter.addEventListener("input", function () {
+    applyFilter(filter.value);
+  });
+  filter.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      var first = menu.querySelector(".nav-card:not([hidden])");
+      var sec = first && first.closest(".nav-sec");
+      if (first && sec && !sec.hidden) first.click();
+    }
+  });
+
+  document.addEventListener(
+    "keydown",
+    function (e) {
+      if (_open && e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        close();
+      }
+    },
+    true,
+  );
+  menu.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (e.key === "Tab") {
+      var f = focusables();
+      if (!f.length) return;
+      var first = f[0];
+      var last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  body.addEventListener("click", function (e) {
+    var c = e.target.closest(".nav-card");
+    if (!c) return;
+    if (c.dataset.tab) {
+      close(false, true);
+      activateTab(c.dataset.tab);
+      return;
+    }
+    if (c.dataset.module) {
+      var mod = NAV_MODULES.filter(function (m) {
+        return m[0] === c.dataset.module;
+      })[0];
+      close(false, true);
+      if (mod) {
+        try {
+          mod[3]();
+        } catch (err) {
+          livadaLog("ERR", "menu-module", "FAIL", mod[0] + ": " + err.message);
+          showToast("Nu am putut deschide „" + mod[2] + "”.");
+        }
+      }
+      return;
+    }
+    var s = c.dataset.setting;
+    if (s === "marcaje" && window.LivadaMarcaje) {
+      var on = window.LivadaMarcaje.setOn(!window.LivadaMarcaje.isOn());
+      c.setAttribute("aria-checked", on ? "true" : "false");
+    } else if (s === "theme") {
+      if (typeof btnTheme !== "undefined") btnTheme.click();
+      c.querySelector(".nc-label").textContent = themeLabel();
+    } else if (s === "text") {
+      toggleTextSize();
+      c.setAttribute(
+        "aria-checked",
+        document.body.classList.contains("text-large") ? "true" : "false",
+      );
+    } else if (s === "notif") {
+      close(false, true);
+      requestLivadaNotifPermission();
+    } else if (s === "search") {
+      close(false, true);
+      if (!searchPanel.classList.contains("open")) btnSearch.click();
+      else searchInput.focus();
+    } else if (s === "info") {
+      close(false, true);
+      showAppInfo();
+    }
+  });
+
+  // Inaltimea reala a antetului (safe-area pe iPhone) → --header-h pentru panoul de cautare
+  function syncHeaderH() {
+    var h = document.querySelector(".app-header");
+    if (h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
+  }
+  syncHeaderH();
+  window.addEventListener("resize", syncHeaderH);
+  window.addEventListener("orientationchange", syncHeaderH);
+
+  build();
+  window.LivadaNav = {
+    open: open,
+    close: close,
+    isOpen: function () {
+      return _open;
+    },
+    refreshSettings: refreshSettings,
+  };
+})();
+
+// ====== MARCAJE: pin + chenar + sincronizare (restructurare 2026-12, D5/D9/D10) ======
+// Ascuns implicit; pornit din ☰ → Setari → „Mod marcaje” (retinut pe dispozitiv).
+// Oprit → niciun element si niciun listener activ. Notele se afiseaza DOAR cu textContent.
+// Stocare: localStorage intai (merge offline), apoi /api/marcaje (imbinare dupa id + actualizat_la,
+// stergeri = tombstone). Macheta: docs/mockups/meniu-si-marcaje.md.
+(function initMarcaje() {
+  var K_ON = "livada-marcaje-on";
+  var K_LIST = "livada-marcaje";
+  var K_PENDING = "livada-marcaje-pending";
+  var K_AUTOR = "livada-marcaje-autor";
+  var K_SYNC = "livada-marcaje-sync";
+  var API = "/api/marcaje";
+  var NOTA_MAX = 2000;
+  var MAX_TOTAL = 500;
+  var MIN_BOX = 16;
+  var TIPURI = [
+    { k: "vreau", e: "💡", l: "Vreau" },
+    { k: "schimba", e: "✏️", l: "Schimbă" },
+    { k: "nu", e: "❌", l: "Nu" },
+    { k: "intrebare", e: "❓", l: "Întrebare" },
+  ];
+  function tipInfo(k) {
+    return TIPURI.filter(function (t) {
+      return t.k === k;
+    })[0] || TIPURI[0];
+  }
+
+  var on = false;
+  var list = [];
+  var els = {};
+  var timers = {};
+  var openPanel = false;
+  var golesteArmat = false;
+  var lastSig = "";
+  var lastPanelSig = "";
+
+  // ---------- stocare ----------
+  function readJSON(k, def) {
+    try {
+      var v = JSON.parse(localStorage.getItem(k) || "null");
+      return v == null ? def : v;
+    } catch (e) {
+      return def;
+    }
+  }
+  function writeJSON(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+      return true;
+    } catch (e) {
+      showToast("⚠ Nu pot salva marcajele pe acest dispozitiv (spațiu plin?). Descarcă fișierul.", "warn");
+      return false;
+    }
+  }
+  function loadList() {
+    var l = readJSON(K_LIST, []);
+    list = Array.isArray(l) ? l.filter(function (m) {
+      return m && typeof m.id === "string";
+    }) : [];
+  }
+  function saveList() {
+    writeJSON(K_LIST, list);
+  }
+  function active() {
+    return list.filter(function (m) {
+      return !m.sters;
+    });
+  }
+  function ordered() {
+    return active().sort(function (a, b) {
+      return (Date.parse(a.creat_la) || 0) - (Date.parse(b.creat_la) || 0);
+    });
+  }
+  function numbers() {
+    var map = {};
+    ordered().forEach(function (m, i) {
+      map[m.id] = i + 1;
+    });
+    return map;
+  }
+  function newer(a, b) {
+    if (!b) return true;
+    var x = Date.parse(a.actualizat_la) || 0;
+    var y = Date.parse(b.actualizat_la) || 0;
+    if (x !== y) return x > y;
+    return a.sters === true && b.sters !== true;
+  }
+  function mergeIn(remote) {
+    if (!Array.isArray(remote)) return;
+    var byId = {};
+    list.forEach(function (m) {
+      byId[m.id] = m;
+    });
+    remote.forEach(function (r) {
+      if (r && typeof r.id === "string" && newer(r, byId[r.id])) byId[r.id] = r;
+    });
+    list = Object.keys(byId).map(function (k) {
+      return byId[k];
+    });
+    saveList();
+  }
+  function markPending(id) {
+    var p = readJSON(K_PENDING, []);
+    if (p.indexOf(id) === -1) p.push(id);
+    writeJSON(K_PENDING, p);
+    scheduleSync();
+  }
+
+  // ---------- sincronizare ----------
+  function setSyncText(t) {
+    try {
+      localStorage.setItem(K_SYNC, t);
+    } catch (e) {
+      /* ignore */
+    }
+    if (els.sync) els.sync.textContent = t;
+  }
+  function scheduleSync() {
+    clearTimeout(timers.sync);
+    timers.sync = setTimeout(pushPending, 1500);
+  }
+  async function pullRemote() {
+    if (!navigator.onLine) return setSyncText("⟳ offline — se sincronizează la revenire");
+    try {
+      var res = await authFetch(API, { method: "GET" }, 8000);
+      if (!res || !res.ok) throw new Error("HTTP " + (res && res.status));
+      var data = await res.json();
+      mergeIn(data.marcaje);
+      setSyncText("⟳ sincronizat " + new Date().toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }));
+      render();
+    } catch (e) {
+      livadaLog("MARCAJE", "pull", "FAIL", e.message);
+      setSyncText("⚠ sincronizare eșuată — reîncerc mai târziu");
+    }
+  }
+  async function pushPending() {
+    var ids = readJSON(K_PENDING, []);
+    if (!ids.length) return;
+    if (!navigator.onLine) return setSyncText("⟳ offline — " + ids.length + " modificări în așteptare");
+    var byId = {};
+    list.forEach(function (m) {
+      byId[m.id] = m;
+    });
+    var batch = ids
+      .map(function (id) {
+        return byId[id];
+      })
+      .filter(Boolean)
+      .slice(0, 60);
+    if (!batch.length) {
+      writeJSON(K_PENDING, []);
+      return;
+    }
+    try {
+      var res = await authFetch(
+        API,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ marcaje: batch }) },
+        8000,
+      );
+      var data = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) throw new Error((data && data.error) || "HTTP " + res.status);
+      var sent = batch.map(function (m) {
+        return m.id;
+      });
+      writeJSON(
+        K_PENDING,
+        readJSON(K_PENDING, []).filter(function (id) {
+          return sent.indexOf(id) === -1;
+        }),
+      );
+      mergeIn(data.marcaje);
+      setSyncText("⟳ sincronizat " + new Date().toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" }));
+      render();
+      if (readJSON(K_PENDING, []).length) scheduleSync();
+    } catch (e) {
+      livadaLog("MARCAJE", "push", "FAIL", e.message);
+      setSyncText("⚠ " + e.message + " — reîncerc la revenirea online");
+    }
+  }
+  function onOnline() {
+    pushPending().then(pullRemote);
+  }
+
+  // ---------- ecran curent + ancorare ----------
+  function currentScreen() {
+    var mo = document.querySelector(".modal-overlay.open");
+    if (mo && mo.id.indexOf("modal-") === 0) return "modal:" + mo.id.slice(6);
+    return "tab:" + (typeof _activeTabId !== "undefined" ? _activeTabId : "azi");
+  }
+  function screenRoot(ecran) {
+    var p = ecran.split(":");
+    if (p[0] === "modal") {
+      var mo = document.getElementById("modal-" + p[1]);
+      return mo ? mo.querySelector(".modal") || mo : null;
+    }
+    return document.getElementById(p[1]);
+  }
+  function validId(id) {
+    return /^[A-Za-z][\w-]*$/.test(id) && document.querySelectorAll("#" + id).length === 1;
+  }
+  function buildSelector(el, root) {
+    var parts = [];
+    var cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.id && validId(cur.id)) {
+        parts.unshift("#" + cur.id);
+        return parts.join(" > ");
+      }
+      var parent = cur.parentElement;
+      if (!parent) break;
+      var tag = cur.tagName.toLowerCase();
+      var same = Array.prototype.filter.call(parent.children, function (c) {
+        return c.tagName === cur.tagName;
+      });
+      parts.unshift(same.length > 1 ? tag + ":nth-of-type(" + (same.indexOf(cur) + 1) + ")" : tag);
+      cur = parent;
+    }
+    return parts.length ? parts.join(" > ") : null;
+  }
+  function anchorText(el) {
+    return ((el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40)) || null;
+  }
+  function isLayer(el) {
+    return !!(el && el.closest && el.closest("[data-mk]"));
+  }
+  function pickAnchor(x, y, rect) {
+    var ecran = currentScreen();
+    var root = screenRoot(ecran);
+    var el = document.elementFromPoint(x, y);
+    if (!el || isLayer(el) || !root || !root.contains(el)) el = root;
+    // urca pana cand elementul contine tot chenarul (sau pana la radacina ecranului)
+    while (el && el !== root) {
+      var r = el.getBoundingClientRect();
+      var okSize = r.width >= 8 && r.height >= 8;
+      var contains = !rect || (rect.left >= r.left - 1 && rect.top >= r.top - 1 && rect.right <= r.right + 1 && rect.bottom <= r.bottom + 1);
+      if (okSize && contains) break;
+      el = el.parentElement;
+    }
+    if (!el) return null;
+    return { el: el, ecran: ecran, root: root };
+  }
+  function findAnchor(m) {
+    var root = screenRoot(m.ecran);
+    if (!root) return null;
+    var el = null;
+    if (m.selector) {
+      try {
+        el = document.querySelector(m.selector);
+      } catch (e) {
+        el = null;
+      }
+    }
+    var want = (m.text_ancora || "").slice(0, 20);
+    if (el && want && anchorText(el) && anchorText(el).indexOf(want) !== 0) el = null;
+    if (!el && want) {
+      // fallback: primul element de acelasi tag din ecran care incepe cu textul ancorei
+      var tag = m.selector ? (m.selector.split(">").pop().trim().split(/[:#.\s]/)[0] || "*") : "*";
+      var cands = root.querySelectorAll(tag || "*");
+      for (var i = 0; i < cands.length && i < 4000; i++) {
+        var t = anchorText(cands[i]);
+        if (t && t.indexOf(want) === 0) {
+          el = cands[i];
+          break;
+        }
+      }
+    }
+    if (!el || isLayer(el) || !root.contains(el)) return null;
+    var r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    return { el: el, r: r };
+  }
+
+  // ---------- DOM ----------
+  function mk(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    e.setAttribute("data-mk", "");
+    return e;
+  }
+  function buildChrome() {
+    els.layer = mk("div", "mk-layer");
+    els.fab = mk("button", "mk-fab");
+    els.fab.type = "button";
+    els.fab.setAttribute("aria-haspopup", "dialog");
+    els.fab.setAttribute("aria-expanded", "false");
+    els.fab.style.bottom = "calc(var(--bottom-h) + 12px + env(safe-area-inset-bottom, 0px))";
+    els.fab.style.left = "calc(12px + env(safe-area-inset-left, 0px))";
+    els.fab.addEventListener("click", function () {
+      togglePanel();
+    });
+    els.panel = mk("div", "mk-panel");
+    els.panel.setAttribute("role", "dialog");
+    els.panel.setAttribute("aria-label", "Marcaje");
+    els.panel.hidden = true;
+    els.panel.style.bottom = "calc(var(--bottom-h) + 68px + env(safe-area-inset-bottom, 0px))";
+    els.panel.style.left = "calc(12px + env(safe-area-inset-left, 0px))";
+    document.body.appendChild(els.layer);
+    document.body.appendChild(els.panel);
+    document.body.appendChild(els.fab);
+  }
+  function destroyChrome() {
+    ["layer", "panel", "fab", "place", "form", "dlg"].forEach(function (k) {
+      if (els[k] && els[k].parentNode) els[k].parentNode.removeChild(els[k]);
+      els[k] = null;
+    });
+    els.sync = null;
+    openPanel = false;
+    lastSig = "";
+    lastPanelSig = "";
+  }
+
+  function render() {
+    if (!on || !els.layer) return;
+    var nr = numbers();
+    var ecran = currentScreen();
+    var fabTxt = "📍 Marcaje · " + active().length;
+    if (els.fab.textContent !== fabTxt) els.fab.textContent = fabTxt;
+    var hiddenUi = !!(window.LivadaNav && window.LivadaNav.isOpen());
+    els.fab.hidden = hiddenUi;
+    var frag = document.createDocumentFragment();
+    var sig = [ecran, hiddenUi];
+    if (!hiddenUi) active().forEach(function (m) {
+      if (m.ecran !== ecran) return;
+      var a = findAnchor(m);
+      if (!a) return;
+      var z = m.zona || {};
+      var left = a.r.left + (z.x_rel || 0) * a.r.width;
+      var top = a.r.top + (z.y_rel || 0) * a.r.height;
+      if (top < -60 || top > window.innerHeight + 60) return;
+      sig.push(m.id, m.tip, m.actualizat_la, Math.round(left), Math.round(top), Math.round(a.r.width), Math.round(a.r.height), nr[m.id]);
+      if (m.forma === "chenar") {
+        // Chenarul nu prinde atingerile (continutul de dedesubt ramane folosibil);
+        // doar numarul din colt e buton.
+        var box = mk("div", "mk-box mk-t-" + m.tip);
+        box.style.left = left + "px";
+        box.style.top = top + "px";
+        box.style.width = Math.max(MIN_BOX, (z.w_rel || 0) * a.r.width) + "px";
+        box.style.height = Math.max(MIN_BOX, (z.h_rel || 0) * a.r.height) + "px";
+        var b = mk("button", "mk-num mk-t-" + m.tip, String(nr[m.id]));
+        b.type = "button";
+        b.setAttribute("aria-label", "Marcaj " + nr[m.id] + ": " + m.nota);
+        b.addEventListener("click", function () {
+          openForm({ edit: m });
+        });
+        box.appendChild(b);
+        frag.appendChild(box);
+      } else {
+        var pin = mk("button", "mk-pin mk-t-" + m.tip, String(nr[m.id]));
+        pin.type = "button";
+        pin.style.left = left + "px";
+        pin.style.top = top + "px";
+        pin.setAttribute("aria-label", "Marcaj " + nr[m.id] + ": " + m.nota);
+        pin.addEventListener("click", function () {
+          openForm({ edit: m });
+        });
+        frag.appendChild(pin);
+      }
+    });
+    var s = sig.join("|");
+    if (s !== lastSig) {
+      lastSig = s;
+      els.layer.textContent = "";
+      els.layer.appendChild(frag);
+    }
+    if (openPanel) {
+      var ps = [ecran, golesteArmat, localStorage.getItem(K_AUTOR)].concat(
+        list.map(function (m) {
+          return m.id + m.actualizat_la + (m.sters ? "x" : "");
+        }),
+      ).join("|");
+      if (ps !== lastPanelSig) renderPanel();
+    }
+  }
+  var rafPending = false;
+  function scheduleRender() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(function () {
+      rafPending = false;
+      render();
+    });
+  }
+
+  // ---------- panou ----------
+  function togglePanel(force) {
+    openPanel = typeof force === "boolean" ? force : !openPanel;
+    els.panel.hidden = !openPanel;
+    els.fab.setAttribute("aria-expanded", openPanel ? "true" : "false");
+    golesteArmat = false;
+    if (openPanel) renderPanel();
+  }
+  function screenLabel(ecran) {
+    var p = ecran.split(":");
+    if (p[0] === "tab") {
+      var info = navInfo(p[1]);
+      return info ? info.icon + " " + info.label : p[1];
+    }
+    var mod = NAV_MODULES.filter(function (x) {
+      return x[0] === p[1];
+    })[0];
+    return mod ? mod[1] + " " + mod[2] : "Fereastra " + p[1];
+  }
+  function renderPanel() {
+    var P = els.panel;
+    lastPanelSig = [currentScreen(), golesteArmat, localStorage.getItem(K_AUTOR)].concat(
+      list.map(function (m) {
+        return m.id + m.actualizat_la + (m.sters ? "x" : "");
+      }),
+    ).join("|");
+    P.textContent = "";
+    var head = mk("div", "mk-head");
+    var ttl = mk("strong", null, "📍 Marcaje" + (localStorage.getItem(K_AUTOR) ? " · " + localStorage.getItem(K_AUTOR) : ""));
+    var x = mk("button", "mk-x", "✕");
+    x.type = "button";
+    x.setAttribute("aria-label", "Închide panoul");
+    x.addEventListener("click", function () {
+      togglePanel(false);
+    });
+    head.appendChild(ttl);
+    head.appendChild(x);
+    P.appendChild(head);
+
+    var row = mk("div", "mk-row");
+    var bPin = mk("button", "mk-btn mk-primary", "+ Pin");
+    var bBox = mk("button", "mk-btn mk-primary", "+ Chenar");
+    bPin.type = bBox.type = "button";
+    bPin.addEventListener("click", function () {
+      startPlace("pin");
+    });
+    bBox.addEventListener("click", function () {
+      startPlace("chenar");
+    });
+    row.appendChild(bPin);
+    row.appendChild(bBox);
+    P.appendChild(row);
+
+    var bDl = mk("button", "mk-btn", "⬇ Descarcă (.json)");
+    bDl.type = "button";
+    bDl.disabled = !active().length;
+    bDl.addEventListener("click", download);
+    P.appendChild(bDl);
+    var bClr = mk("button", "mk-btn mk-danger", golesteArmat ? "Sigur? Șterge pentru toți — apasă din nou" : "🗑 Golește tot");
+    bClr.type = "button";
+    bClr.disabled = !active().length;
+    bClr.addEventListener("click", golesteTot);
+    P.appendChild(bClr);
+    var bName = mk("button", "mk-link", "Schimbă numele autorului");
+    bName.type = "button";
+    bName.addEventListener("click", function () {
+      askAuthor(function () {
+        renderPanel();
+      });
+    });
+    P.appendChild(bName);
+
+    var ecran = currentScreen();
+    var nr = numbers();
+    var aici = [];
+    var altele = [];
+    ordered().forEach(function (m) {
+      (m.ecran === ecran ? aici : altele).push(m);
+    });
+    var listBox = mk("div", "mk-list");
+    if (!aici.length && !altele.length) listBox.appendChild(mk("p", "mk-dim", "Niciun marcaj încă. Apasă „+ Pin” sau „+ Chenar”, apoi locul de pe ecran."));
+    function group(title, arr) {
+      if (!arr.length) return;
+      listBox.appendChild(mk("div", "mk-gtitle", title + " (" + arr.length + ")"));
+      arr.forEach(function (m) {
+        var it = mk("button", "mk-item");
+        it.type = "button";
+        var n = mk("span", "mk-badge mk-t-" + m.tip, String(nr[m.id]));
+        var txt = mk("span", "mk-itxt");
+        var missing = m.ecran === ecran && !findAnchor(m);
+        txt.appendChild(mk("span", "mk-inota", (missing ? "⚠ " : "") + tipInfo(m.tip).e + " " + m.nota));
+        var meta = (m.ecran !== ecran ? screenLabel(m.ecran) : "") + (m.autor ? (m.ecran !== ecran ? " — " : "") + m.autor : "");
+        if (missing) meta = "locul nu mai există" + (meta ? " — " + meta : "");
+        if (meta) txt.appendChild(mk("span", "mk-imeta", meta));
+        it.appendChild(n);
+        it.appendChild(txt);
+        it.addEventListener("click", function () {
+          goTo(m);
+        });
+        listBox.appendChild(it);
+      });
+    }
+    group("Pe ecranul ăsta", aici);
+    group("Pe alte ecrane", altele);
+    P.appendChild(listBox);
+    els.sync = mk("div", "mk-dim", localStorage.getItem(K_SYNC) || "⟳ încă nesincronizat");
+    P.appendChild(els.sync);
+  }
+  function goTo(m) {
+    togglePanel(false);
+    var p = m.ecran.split(":");
+    if (p[0] === "tab") {
+      document.querySelectorAll(".modal-overlay.open").forEach(function (o) {
+        o.classList.remove("open");
+      });
+      document.body.style.overflow = "";
+      activateTab(p[1], { noScroll: true });
+    } else {
+      var mod = NAV_MODULES.filter(function (x) {
+        return x[0] === p[1];
+      })[0];
+      if (mod) mod[3]();
+      else openModal(p[1]);
+    }
+    setTimeout(function () {
+      var a = findAnchor(m);
+      if (a) {
+        a.el.scrollIntoView({ block: "center", behavior: "smooth" });
+        setTimeout(render, 450);
+      } else showToast("Locul acestui marcaj nu mai există pe ecran (marcajul rămâne în listă și în fișier).", "warn");
+    }, 250);
+  }
+
+  // ---------- plasare (pin / chenar) ----------
+  function startPlace(forma) {
+    togglePanel(false);
+    if (list.length >= MAX_TOTAL) {
+      showToast("Limita de " + MAX_TOTAL + " de marcaje a fost atinsă. Descarcă fișierul și golește lista.", "warn");
+      return;
+    }
+    var ov = mk("div", "mk-place");
+    var bar = mk("div", "mk-placebar");
+    bar.appendChild(mk("span", null, forma === "pin" ? "📍 Atinge locul" : "▭ Trage un chenar cu degetul"));
+    var cancel = mk("button", "mk-btn", "✕ renunță");
+    cancel.type = "button";
+    bar.appendChild(cancel);
+    var rect = mk("div", "mk-draw");
+    rect.hidden = true;
+    ov.appendChild(bar);
+    ov.appendChild(rect);
+    document.body.appendChild(ov);
+    els.place = ov;
+    var start = null;
+    function end() {
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+      els.place = null;
+      document.removeEventListener("keydown", onKey, true);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        end();
+      }
+    }
+    document.addEventListener("keydown", onKey, true);
+    cancel.addEventListener("click", function (e) {
+      e.stopPropagation();
+      end();
+    });
+    bar.addEventListener("pointerdown", function (e) {
+      e.stopPropagation();
+    });
+    // Pe touch: fara preventDefault pe evenimentele touch ale stratului, Chrome mobil nu mai
+    // genera click pe urmatoarele atingeri dupa o tragere (verificat cu Playwright, touch emulat).
+    ["touchstart", "touchmove", "touchend"].forEach(function (tn) {
+      ov.addEventListener(
+        tn,
+        function (e) {
+          if (!bar.contains(e.target)) e.preventDefault();
+        },
+        { passive: false },
+      );
+    });
+    ov.addEventListener("pointerdown", function (e) {
+      if (e.target !== ov && e.target !== rect) return;
+      start = { x: e.clientX, y: e.clientY };
+      try {
+        ov.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* ignore */
+      }
+      if (forma === "chenar") {
+        rect.hidden = false;
+        draw(e);
+      }
+    });
+    function box(e) {
+      var x1 = Math.min(start.x, e.clientX);
+      var y1 = Math.min(start.y, e.clientY);
+      return { left: x1, top: y1, width: Math.abs(e.clientX - start.x), height: Math.abs(e.clientY - start.y) };
+    }
+    function draw(e) {
+      var b = box(e);
+      rect.style.left = b.left + "px";
+      rect.style.top = b.top + "px";
+      rect.style.width = b.width + "px";
+      rect.style.height = b.height + "px";
+    }
+    ov.addEventListener("pointermove", function (e) {
+      if (start && forma === "chenar") draw(e);
+    });
+    ov.addEventListener("pointerup", function (e) {
+      if (!start) return;
+      var b = box(e);
+      var asBox = forma === "chenar" && (b.width >= MIN_BOX || b.height >= MIN_BOX);
+      ov.style.display = "none";
+      var pt = asBox ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : { x: e.clientX, y: e.clientY };
+      var r = asBox ? { left: b.left, top: b.top, right: b.left + b.width, bottom: b.top + b.height } : null;
+      var a = pickAnchor(pt.x, pt.y, r);
+      try {
+        ov.releasePointerCapture(e.pointerId);
+      } catch (err) {
+        /* ignore */
+      }
+      // Overlay-ul se scoate DUPA ce secventa de atingere s-a incheiat pe el (touchend);
+      // scos sincron, Chrome mobil nu mai genera click pe urmatoarele atingeri (gasit la test pe preview).
+      setTimeout(function () {
+        end();
+        afterPlace(a, asBox, b, pt);
+      }, 60);
+    });
+    function afterPlace(a, asBox, b, pt) {
+      if (!a) {
+        showToast("Nu am găsit un loc de ancorare aici. Încearcă din nou.", "warn");
+        return;
+      }
+      var ar = a.el.getBoundingClientRect();
+      function clamp(v) {
+        return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+      }
+      var zona = asBox
+        ? {
+            x_rel: clamp((b.left - ar.left) / ar.width),
+            y_rel: clamp((b.top - ar.top) / ar.height),
+            w_rel: clamp(b.width / ar.width),
+            h_rel: clamp(b.height / ar.height),
+          }
+        : { x_rel: clamp((pt.x - ar.left) / ar.width), y_rel: clamp((pt.y - ar.top) / ar.height), w_rel: 0, h_rel: 0 };
+      openForm({
+        nou: {
+          forma: asBox ? "chenar" : "pin",
+          ecran: a.ecran,
+          selector: buildSelector(a.el, a.root),
+          text_ancora: anchorText(a.el),
+          zona: zona,
+          viewport: { w: Math.round(window.innerWidth), h: Math.round(window.innerHeight) },
+        },
+      });
+    }
+  }
+
+  // ---------- formular ----------
+  function closeDialog(key) {
+    if (els[key] && els[key].parentNode) els[key].parentNode.removeChild(els[key]);
+    els[key] = null;
+  }
+  function openForm(opt) {
+    closeDialog("form");
+    var edit = opt.edit || null;
+    var tip = edit ? edit.tip : null;
+    var wrap = mk("div", "mk-dialog-ov");
+    var d = mk("div", "mk-dialog");
+    d.setAttribute("role", "dialog");
+    d.setAttribute("aria-modal", "true");
+    d.setAttribute("aria-label", edit ? "Editează marcajul" : "Marcaj nou");
+    d.appendChild(mk("h3", null, "📍 " + (edit ? "Marcajul " + (numbers()[edit.id] || "") : "Marcaj nou")));
+    d.appendChild(mk("div", "mk-label", "Tip"));
+    var tips = mk("div", "mk-row mk-wrap");
+    var tipBtns = [];
+    TIPURI.forEach(function (t) {
+      var b = mk("button", "mk-tip mk-t-" + t.k, t.e + " " + t.l);
+      b.type = "button";
+      b.setAttribute("aria-pressed", tip === t.k ? "true" : "false");
+      b.addEventListener("click", function () {
+        tip = t.k;
+        tipBtns.forEach(function (x) {
+          x.setAttribute("aria-pressed", x === b ? "true" : "false");
+        });
+        upd();
+      });
+      tipBtns.push(b);
+      tips.appendChild(b);
+    });
+    d.appendChild(tips);
+    d.appendChild(mk("label", "mk-label", "Nota ta"));
+    var ta = mk("textarea", "mk-ta");
+    ta.maxLength = NOTA_MAX;
+    ta.rows = 5;
+    ta.value = edit ? edit.nota : "";
+    ta.placeholder = "Ce vrei aici? Ex.: „Mută tabelul mai sus”";
+    d.appendChild(ta);
+    var cnt = mk("div", "mk-dim mk-right", "");
+    d.appendChild(cnt);
+    var autor = edit ? edit.autor : localStorage.getItem(K_AUTOR);
+    d.appendChild(mk("div", "mk-dim", "Autor: " + (autor || "—")));
+    var row = mk("div", "mk-row");
+    var bCancel = mk("button", "mk-btn", "Renunță");
+    var bSave = mk("button", "mk-btn mk-primary", "Salvează");
+    bCancel.type = bSave.type = "button";
+    row.appendChild(bCancel);
+    if (edit) {
+      var bDel = mk("button", "mk-btn mk-danger", "🗑 Șterge");
+      bDel.type = "button";
+      bDel.addEventListener("click", function () {
+        remove(edit.id);
+        closeDialog("form");
+      });
+      row.appendChild(bDel);
+    }
+    row.appendChild(bSave);
+    d.appendChild(row);
+    wrap.appendChild(d);
+    function upd() {
+      cnt.textContent = ta.value.length + "/" + NOTA_MAX;
+      bSave.disabled = !tip || !ta.value.trim();
+    }
+    ta.addEventListener("input", upd);
+    upd();
+    bCancel.addEventListener("click", function () {
+      closeDialog("form");
+    });
+    wrap.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeDialog("form");
+      }
+    });
+    bSave.addEventListener("click", function () {
+      var nota = ta.value.trim();
+      if (!tip || !nota) return;
+      var acum = new Date().toISOString();
+      if (edit) {
+        list = list.map(function (m) {
+          return m.id === edit.id ? Object.assign({}, m, { tip: tip, nota: nota, actualizat_la: acum }) : m;
+        });
+        saveList();
+        markPending(edit.id);
+        showToast("✓ Marcaj actualizat.");
+      } else {
+        var w = window.innerWidth;
+        var m = Object.assign({}, opt.nou, {
+          id: "m_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8),
+          tip: tip,
+          nota: nota,
+          dispozitiv: w < 600 ? "mobil" : w < 1024 ? "tableta" : "desktop",
+          creat_la: acum,
+          actualizat_la: acum,
+        });
+        var au = localStorage.getItem(K_AUTOR);
+        if (au) m.autor = au;
+        list.push(m);
+        saveList();
+        markPending(m.id);
+        showToast("✓ Marcaj salvat.");
+      }
+      closeDialog("form");
+      render();
+    });
+    document.body.appendChild(wrap);
+    els.form = wrap;
+    setTimeout(function () {
+      ta.focus();
+    }, 50);
+  }
+  function remove(id) {
+    var acum = new Date().toISOString();
+    list = list.map(function (m) {
+      return m.id === id ? Object.assign({}, m, { sters: true, actualizat_la: acum }) : m;
+    });
+    saveList();
+    markPending(id);
+    render();
+    showToast("Marcaj șters.");
+  }
+  function golesteTot() {
+    if (!golesteArmat) {
+      golesteArmat = true;
+      renderPanel();
+      clearTimeout(timers.arm);
+      timers.arm = setTimeout(function () {
+        golesteArmat = false;
+        if (openPanel) renderPanel();
+      }, 6000);
+      return;
+    }
+    golesteArmat = false;
+    var acum = new Date().toISOString();
+    var ids = [];
+    list = list.map(function (m) {
+      if (m.sters) return m;
+      ids.push(m.id);
+      return Object.assign({}, m, { sters: true, actualizat_la: acum });
+    });
+    saveList();
+    var p = readJSON(K_PENDING, []);
+    ids.forEach(function (id) {
+      if (p.indexOf(id) === -1) p.push(id);
+    });
+    writeJSON(K_PENDING, p);
+    if (navigator.onLine) {
+      authFetch(API, { method: "DELETE" }, 8000)
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (d) {
+          if (d && d.marcaje) mergeIn(d.marcaje);
+          render();
+        })
+        .catch(function () {
+          scheduleSync();
+        });
+    }
+    scheduleSync();
+    render();
+    showToast("Toate marcajele au fost șterse (pentru toate dispozitivele).");
+  }
+
+  // ---------- autor ----------
+  function askAuthor(done) {
+    closeDialog("dlg");
+    var wrap = mk("div", "mk-dialog-ov");
+    var d = mk("div", "mk-dialog");
+    d.setAttribute("role", "dialog");
+    d.setAttribute("aria-modal", "true");
+    d.setAttribute("aria-label", "Numele tău");
+    d.appendChild(mk("h3", null, "📍 Cine pune marcajele?"));
+    d.appendChild(mk("p", "mk-dim", "Un nume scurt (ex. Roland, Mama, Tata), ca să se știe cine a cerut ce. Fără cont și fără parolă."));
+    var inp = mk("input", "mk-inp");
+    inp.type = "text";
+    inp.maxLength = 30;
+    inp.value = localStorage.getItem(K_AUTOR) || "";
+    inp.setAttribute("aria-label", "Numele tău");
+    d.appendChild(inp);
+    var row = mk("div", "mk-row");
+    var skip = mk("button", "mk-btn", "Fără nume");
+    var ok = mk("button", "mk-btn mk-primary", "Salvează");
+    skip.type = ok.type = "button";
+    row.appendChild(skip);
+    row.appendChild(ok);
+    d.appendChild(row);
+    wrap.appendChild(d);
+    document.body.appendChild(wrap);
+    els.dlg = wrap;
+    function fin(save) {
+      var v = inp.value.replace(/\s+/g, " ").trim().slice(0, 30);
+      try {
+        if (save && v) localStorage.setItem(K_AUTOR, v);
+        else if (save && !v) localStorage.removeItem(K_AUTOR);
+        else if (!localStorage.getItem(K_AUTOR)) localStorage.setItem(K_AUTOR, "");
+      } catch (e) {
+        /* ignore */
+      }
+      closeDialog("dlg");
+      if (done) done();
+    }
+    ok.addEventListener("click", function () {
+      fin(true);
+    });
+    skip.addEventListener("click", function () {
+      fin(false);
+    });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") fin(true);
+    });
+    setTimeout(function () {
+      inp.focus();
+    }, 50);
+  }
+
+  // ---------- export ----------
+  function download() {
+    var acum = new Date();
+    var zi = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Bucharest", year: "numeric", month: "2-digit", day: "2-digit" }).format(acum);
+    var file = {
+      versiune: 1,
+      generat_la: acum.toISOString(),
+      origine: location.origin,
+      marcaje: ordered().map(function (m, i) {
+        return {
+          nr: i + 1,
+          id: m.id,
+          tip: m.tip,
+          nota: m.nota,
+          forma: m.forma,
+          ecran: m.ecran,
+          selector: m.selector || null,
+          text_ancora: m.text_ancora || null,
+          zona: m.zona,
+          viewport: m.viewport,
+          dispozitiv: m.dispozitiv || null,
+          autor: m.autor || null,
+          creat_la: m.creat_la,
+          actualizat_la: m.actualizat_la,
+        };
+      }),
+    };
+    try {
+      var blob = new Blob([JSON.stringify(file, null, 2)], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "marcaje-livada-" + zi + ".json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 10000);
+      showToast("✓ Fișier descărcat (" + file.marcaje.length + " marcaje).");
+    } catch (e) {
+      showToast("⚠ Nu am putut crea fișierul.", "warn");
+    }
+  }
+
+  // ---------- pornire / oprire ----------
+  function onScrollOrResize() {
+    scheduleRender();
+  }
+  function onTabChange() {
+    render();
+    setTimeout(scheduleRender, 350); // dupa derularea lina din activateTab
+  }
+  function start() {
+    loadList();
+    buildChrome();
+    document.body.classList.add("mk-on"); // toast-urile urca deasupra butonului 📍
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    window.addEventListener("orientationchange", onScrollOrResize);
+    window.addEventListener("online", onOnline);
+    document.addEventListener("livada:tabchange", onTabChange);
+    // ferestrele se deschid/inchid fara eveniment comun → verificare usoara periodica
+    timers.poll = setInterval(scheduleRender, 700);
+    render();
+    pushPending().then(pullRemote);
+  }
+  function stop() {
+    window.removeEventListener("scroll", onScrollOrResize, true);
+    window.removeEventListener("resize", onScrollOrResize);
+    window.removeEventListener("orientationchange", onScrollOrResize);
+    window.removeEventListener("online", onOnline);
+    document.removeEventListener("livada:tabchange", onTabChange);
+    clearInterval(timers.poll);
+    clearTimeout(timers.sync);
+    clearTimeout(timers.arm);
+    destroyChrome();
+    document.body.classList.remove("mk-on");
+  }
+  function setOn(v) {
+    v = !!v;
+    if (v === on) return on;
+    on = v;
+    try {
+      localStorage.setItem(K_ON, on ? "1" : "0");
+    } catch (e) {
+      /* ignore */
+    }
+    if (on) {
+      start();
+      if (localStorage.getItem(K_AUTOR) === null) askAuthor(render);
+      showToast("📍 Mod marcaje pornit — butonul e în stânga-jos.");
+    } else {
+      stop();
+      showToast("Mod marcaje oprit (marcajele rămân salvate).");
+    }
+    livadaLog("MARCAJE", on ? "on" : "off", "OK");
+    return on;
+  }
+
+  window.LivadaMarcaje = {
+    isOn: function () {
+      return on;
+    },
+    setOn: setOn,
+  };
+  if (localStorage.getItem(K_ON) === "1") {
+    on = true;
+    start();
+  }
+})();
