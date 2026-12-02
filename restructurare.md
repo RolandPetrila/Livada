@@ -1,0 +1,382 @@
+# RESTRUCTURARE LIVADA — Cerinta de executie (enterprise, fara pierderi de functii)
+
+> **Pentru:** un terminal Claude Code NOU, deschis in `C:\Proiecte\Livada`.
+> **Generat:** 2026-12-02, din sesiunea de clarificare cu Roland (3 runde Q&A). Deciziile D1–D9 sunt CONFIRMATE. Detaliile marcate **[DE CONFIRMAT]** (Fazele 4–5) sunt valori implicite si se confirma la STOP 2b, inainte de cod.
+> **Format:** R-PLAN — checklist bifabil + reguli de siguranta + jurnal de executie. Bifeaza `- [x]` pe masura ce avansezi si completeaza JURNALUL de la final dupa fiecare faza.
+> **Prima instructiune pentru executor:** citeste INTEGRAL acest fisier, apoi `CLAUDE.md`, `ISSUES.md` si `C:\Users\Dell\.claude\projects\C--Proiecte-Livada\memory\MEMORY.md`. Nu incepe Faza 0 inainte de asta.
+
+---
+
+## 1. Scop
+
+1. **Curatenie si structura standard**: in proiect raman doar fisierele necesare functionarii, deciziile luate si ce urmeaza de facut. Tot ce e invechit, duplicat sau de o singura folosinta iese (arhivat sau sters, dupa regulile de mai jos).
+2. **Raport de probleme + upgrade-uri pe fiecare categorie** a aplicatiei, ca DIFERENTA fata de auditurile existente (V3, V4, fortify 2026-06-24). Doar citire, fara modificari de cod.
+3. **Meniu nou ☰ + grila**, adaptat pentru Android si iPhone.
+4. **Functia Marcaje** (pin + chenar + sincronizare), dupa modelul din `C:\Proiecte\Statistica ITP`, extinsa.
+5. **`/nativ`**: instalarea mediului nativ (`.meta/`, `RUNBOOK.md`, hook-uri), ULTIMA, pe structura deja curata.
+
+**Realitate masurata (2026-12-02):** proiectul are 70 MB, din care 60 MB e `node_modules` (regenerabil, necesar testelor). Mizeria reala e ~3–4 MB. Castigul e de ORDINE, nu de spatiu. `.git` (3,4 MB) NU se micsoreaza: rescrierea istoricului git e INTERZISA.
+
+---
+
+## 2. Decizii confirmate de Roland (2026-12-02) — nu le redeschide
+
+| # | Tema | Decizia |
+|---|------|---------|
+| D1 | Scop executor | Curatenie + `/nativ` + raport audit/upgrade (doar citire), PLUS meniu ☰ si Marcaje (cerute explicit). Curatenia nu schimba nicio functie. |
+| D2 | Fisiere care NU sunt in git | Arhiva zip in `C:\Proiecte\_Arhiva\Livada_<AAAA-LL-ZZ>.zip` (in afara proiectului), verificata, apoi stergere. Rapoartele inca folosite din `.claude-outputs/` se muta in `docs/` (in git). `.claude-outputs/vercel_envs.json` se sterge FARA sa fie deschis si FARA sa intre in zip. |
+| D3 | `99_Plan_vs_Audit/` (18 documente) | Itemii nerezolvati se extrag in `docs/ROADMAP.md`, deciziile in `docs/decisions/*.md`. Extrasul i se arata lui Roland, apoi originalele se sterg (raman in istoricul git). |
+| D4 | Meniu | Buton ☰ in antet care deschide un ecran cu grila de carduri pe categorii + cautare. Bara de jos ramane. Bara orizontala de 24 de tab-uri dispare. Adaptat pentru Android si iPhone (Safari + PWA instalat). |
+| D5 | Marcaje | Pin + chenar (tras cu degetul sau mouse-ul) + 4 tipuri + nota, pe orice tab si fereastra. Sincronizare prin Redis (telefon ↔ PC). Export JSON pastrat. |
+| D6 | Siguranta | Totul pe branch separat. Fiecare faza: teste + deploy de preview + verificare Playwright pe mobil. In `main` (productie) ajunge doar dupa verificare SI confirmarea lui Roland. |
+| D7 | Documentatie | `CLAUDE.md` subtiat la ~8–10 KB. Istoricul trece in `docs/CHANGELOG.md`, deciziile in `docs/decisions/`. `README.md` rescris dupa starea reala. Nicio informatie pierduta, doar mutata. |
+| D8 | `content/` si `tools/` | Raman cele 20 de specii + Glosar. O ciorna se sterge doar daca executorul DOVEDESTE ca textul ei e deja in fisierul final (sau in tab-ul aplicatiei); altfel i-o arata lui Roland. Din `tools/` ramane doar `md_to_html.py`, mutat in `scripts/`. Memoria workflow-ului Gemini se corecteaza. |
+| D9 | Vizibilitate Marcaje | Ascuns implicit. Se porneste din meniul ☰ cu comutatorul „Mod marcaje”, retinut pe fiecare dispozitiv (localStorage). Fara parola (decizia de UX simplu ramane valabila). |
+| D10 | Cine pune marcaje (2026-12-02) | TOTI cei care folosesc aplicatia (Roland + parintii): oricine porneste comutatorul poate adauga, edita si sterge marcaje; toate se sincronizeaza in aceeasi lista. |
+
+---
+
+## 3. Reguli de siguranta (negociabil zero)
+
+1. **Branch:** lucrezi DOAR pe `chore/restructurare-2026-12`. Inainte de orice: tag `pre-restructurare-2026-12` pe `main` (si push la tag). Nu faci merge in `main` fara „da” explicit de la Roland, dupa ce a vazut preview-ul.
+2. **Cai INGHETATE in fazele 0–3** (curatenie, documentatie, audit): `api/`, `public/`, `tests/`, `scripts/` (exceptie: adaugarea `scripts/md_to_html.py`), `package.json`, `package-lock.json`, `vercel.json`, `.github/`, `.env*`. Criteriu de acceptare la finalul Fazei 3: `git diff --stat pre-restructurare-2026-12..HEAD -- api public tests package.json package-lock.json vercel.json .github` = GOL, iar `scripts/` are o singura adaugare.
+3. **CAPCANA BUILD — NU rula `npm run build` local.** `scripts/minify-html.js` rescrie `public/index.html` PE LOC (citeste si scrie acelasi fisier: 1,25 MB → ~760 KB minificat) si `scripts/update-deploy-date.js` modifica `public/app.js` + `public/sw.js`. Rulat local, murdareste fisierele urmarite de git. Build-ul se verifica DOAR prin deploy-ul de preview pe Vercel. Local e permis doar: `node --check public/app.js` si `npx vitest run`.
+4. **Secrete (R-SEC):** NU deschide, NU afisa, NU copia: `.env`, `.env.local`, `.claude-outputs/vercel_envs.json`, `livada-backup-*.json`. Nu le pune in zip, cu exceptia `livada-backup-2026-04-07.json`, care intra in zip ca fisier, fara sa fie deschis. `.env`/`.env.local` raman pe loc, neatinse. Nu modifica env vars in Vercel.
+5. **`Gemini_Documentatie/`:** folder exclusiv local (decizie veche). NU deschide fisierele din el. Intra in zip ca atare, apoi se sterge (D2).
+6. **Stergere:** nimic nu se sterge daca nu e in TABELUL DE DISPOZITIE (sectiunea 5). Orice fisier gasit si nelistat → STOP si intrebi. Fiecare stergere are dovada in coloana „Dovada”.
+7. **Test baseline:** in Faza 0 masori numarul de teste (`npx vitest run`) si il notezi in jurnal. NU te baza pe cifrele din documentatie (CLAUDE.md spune 263, memoria 277). Dupa fiecare faza: acelasi numar de teste trecute (sau mai mare, cand adaugi teste noi), 0 esecuri. Baseline rosu → STOP, raportezi.
+8. **`vercel.json`:** NU se modifica in nicio faza (CSP, rewrites, cron). Ruta noua `/api/marcaje` e acoperita deja de rewrite-ul `/api/(.*)` si de `connect-src 'self'`.
+9. **Fara `git push --force`, fara `git reset --hard`, fara rescriere de istoric, fara `--no-verify`.** Push pe branch si `vercel` (preview) sunt pre-autorizate in `CLAUDE.md`.
+10. **Cron meteo:** GitHub Actions orar ramane DEZACTIVAT (decizie Roland 2026-10-27). Cele 12 Vercel Cron nu se ating.
+11. **Proiectul `C:\Proiecte\Statistica ITP`:** DOAR citire (model pentru Marcaje). Zero scrieri acolo.
+12. **Opriri obligatorii (STOP + raport + asteapta raspuns):** test rosu; diff pe o cale inghetata; fisier care nu e in tabel; orice semn ca un fisier contine secrete; conflict intre acest plan si realitatea de pe disc; preview care nu porneste.
+13. **Recovery:** la orice eroare: tip + cauza (1–2 randuri) + fix concret + verificare. Daca a afectat alte parti, le corectezi pe toate. Revenirea totala: `git checkout main` (branch-ul ramane, `main` e neatins pana la merge).
+14. **Dovada inainte de afirmatie:** „gata” se spune doar cu output real lipit in jurnal (teste, `git diff --stat`, capturi Playwright, raspuns HTTP).
+15. **Limba:** UI 100% romana cu diacritice corecte (ă, â, î, ș, ț). Cod in engleza (conventia proiectului). JS vanilla, zero biblioteci noi in frontend. Edge Runtime pe ruta noua.
+
+---
+
+## 4. Structura tinta
+
+```
+C:\Proiecte\Livada\
+├── api/                  — rute Vercel (neschimbate in curatenie; + marcaje.js in Faza 5)
+├── public/               — index.html, app.js, sw.js, manifest, iconite
+├── tests/                — Vitest (+ marcaje.test.js in Faza 5)
+├── scripts/              — build (update-deploy-date.js, minify-html.js) + md_to_html.py (mutat din tools/)
+├── content/              — 20 specii + Glosar_Pomicol.md (sursa textelor din aplicatie)
+├── docs/
+│   ├── ROADMAP.md        — ce urmeaza (extras din V3/V4/PLAN_v3/fortify + itemi noi), prioritizat P0–P3
+│   ├── CHANGELOG.md      — istoricul mutat din CLAUDE.md (pe date, cu commit-uri)
+│   ├── decisions/        — o decizie per fisier (ADR scurt: context, decizie, alternative, consecinte, data, sursa)
+│   └── audit/            — AUDIT_UPGRADE_2026-12.md (Faza 3) + CSP_MIGRATION_PLAN.md + FORTIFY_2026-06-24.md + PERF_2026-04-10.md
+├── .github/workflows/    — test.yml, meteo-cron.yml (neschimbate)
+├── .meta/                — creat de /nativ (Faza 6)
+├── CLAUDE.md             — subtiat (~8–10 KB)
+├── README.md             — rescris dupa starea reala
+├── ISSUES.md             — pastrat
+├── RUNBOOK.md            — creat de /nativ
+├── Roland.md             — cerintele originale C1–C5 (pastrat, restaurat prin decizie 2026-10-27)
+├── package.json, package-lock.json, vercel.json, .gitignore, .editorconfig, .env.local.example
+└── (local, ignorate de git: node_modules/, .vercel/, .claude/, .env, .env.local, .claude-outputs/ gol + README de la /nativ)
+```
+
+Dispar: `99_Plan_vs_Audit/`, `99_Blueprints/` (gol), `logs/` (gol), `tools/`, `CheckPoint/`, `Poze_Pomi/`, `Gemini_Documentatie/`, `.playwright-mcp/`, PNG-urile din radacina, `Livada_Mea_Dashboard.html`, `livada-backup-2026-04-07.json`.
+
+---
+
+## 5. Tabelul de dispozitie (masurat 2026-12-02 — re-verifica in Faza 0)
+
+Legenda: **G** = urmarit de git (recuperabil din istoric) · **L** = doar local (pierdut definitiv fara zip).
+Actiuni: PASTREAZA · MUTA · EXTRAGE+STERGE · VERIFICA+STERGE · ZIP+STERGE · STERGE.
+
+### 5.1 Cod si configurare — PASTREAZA (inghetate in Fazele 0–3)
+| Cale | G/L | Actiune | Dovada |
+|------|-----|---------|--------|
+| `api/` (21 fisiere) | G | PASTREAZA | rutele productiei |
+| `public/` (index.html 1,25 MB, app.js 320 KB, sw.js, manifest, iconite) | G | PASTREAZA | `vercel.json` → `outputDirectory: public` |
+| `tests/` (24 fisiere) | G | PASTREAZA | CI `test.yml` |
+| `scripts/update-deploy-date.js`, `scripts/minify-html.js` | G | PASTREAZA | `package.json` → `build` |
+| `package.json`, `package-lock.json`, `vercel.json`, `.github/`, `.editorconfig`, `.gitignore`, `.env.local.example` | G | PASTREAZA | config |
+| `.vercel/`, `node_modules/`, `.claude/settings.local.json` | L | PASTREAZA | legatura Vercel, dependinte, setari locale |
+| `.env`, `.env.local` | L | NU ATINGE, NU CITI | secrete (R-SEC) |
+
+### 5.2 Documentatie radacina
+| Cale | G/L | Actiune | Dovada |
+|------|-----|---------|--------|
+| `CLAUDE.md` (26 KB) | G | PASTREAZA + SUBTIAZA (Faza 2) | D7 |
+| `README.md` | G | RESCRIE (Faza 2) | listeaza inca Llama/Cerebras/GitHub Models, retrase (`ISSUES.md` #1, #2, #4) |
+| `ISSUES.md` | G | PASTREAZA | probleme + jurnal remediere 2026-10-27 |
+| `Roland.md` | G | PASTREAZA | cerinte originale, restaurate prin decizie (`ISSUES.md` #9) |
+
+### 5.3 `99_Plan_vs_Audit/` — EXTRAGE+STERGE (D3)
+| Fisier | Marime | Data | Referit in CLAUDE.md/memorie |
+|--------|--------|------|------------------------------|
+| AUDIT_ALERTE_METEO_20260422.md | 12 KB | 04-22 | da (4) — remediat complet 04-23 |
+| AUDIT_FEEDBACK.md | 99 KB | 03-29 | nu |
+| GHID_UTILIZARE.md | 6 KB | 03-27 | nu |
+| info.md | 5 KB | 04-13 | nu |
+| ORCHESTRATOR_STATUS.md | 2 KB | 04-03 | nu |
+| PLAN_DECISIONS.md | 7 KB | 03-27 | nu — CANDIDAT PRINCIPAL pentru `docs/decisions/` |
+| PLAN_I2_I3_INTEGRARE_20260623.md | 14 KB | 06-23 | da (2) — LIVRAT (commit c55899c) |
+| PLAN_REMEDIERE_AI_20261027.md | 4 KB | 10-27 | da (1) — LIVRAT (commit 01eab00) |
+| PLAN_v3.md | 12 KB | 04-03 | nu — 19 pasi nebifati, de triat |
+| RAPORT_RECOMANDARI_IMBUNATATIRI.md | 16 KB | 03-27 | nu |
+| RECOMANDARI_IMBUNATATIRI.md | 126 KB | 04-08 | da (2) |
+| RECOMANDARI_IMBUNATATIRI_V2.md | 42 KB | 04-13 | da (1) — 25/31 DONE, restul migrat in V3 |
+| RECOMANDARI_IMBUNATATIRI_V3.md | 120 KB | 04-15 | da (2) — 36 recomandari, sursa principala pentru ROADMAP |
+| RECOMANDARI_IMBUNATATIRI_V4.md | 23 KB | 06-23 | da (3) — gap „integrare subsisteme”, sursa pentru ROADMAP |
+| RUNDA_CURENTA.md | 1 KB | 03-31 | nu |
+| T1_REGULAMENT.md, T2_REGULAMENT.md, T3_REGULAMENT.md | 9 KB | 03-27 | nu |
+
+### 5.4 `content/` (D8)
+| Cale | G/L | Actiune | Ce dovedesti inainte |
+|------|-----|---------|----------------------|
+| 20 specii: Afin, Alun, Cais, Cires, Kaki, Mar_Florina, Mar_Golden_Spur, Migdal, Mur, Mur_Copac, Par_Clapp, Par_Hosui, Par_Napoca, Par_Williams, Piersic, Prun, Rodiu, Visin, Zmeur, Zmeur_Galben_Remontant + `Glosar_Pomicol.md` | G | PASTREAZA | — |
+| `Cercetare_Cais_ClaudeCode.md` (56 KB), `Cercetare_Cais_ClaudeResearch.md` (29 KB) | G | VERIFICA+STERGE | ca informatiile-cheie (sectiuni, cifre, soiuri) apar in `content/Cais.md` sau in tab-ul `cais` din `public/index.html`. Metoda: lista de titluri `##`/`###` + 10 fraze/cifre reprezentative cautate cu grep. Ce lipseste → i-l arati lui Roland, nu stergi. |
+| `Rodiu_Research.md` (11 KB), `Rodiu_Ghid_Tundere.md` (7 KB) | G | VERIFICA+STERGE | idem fata de `content/Rodiu.md` / tab `rodiu` |
+| `Plan_Complet_Livada.md` (15 KB) | G | VERIFICA | daca e sursa tab-ului `plan-livada` (`public/index.html` + `public/app.js:2735–2860`), e VIU → PASTREAZA. Altfel VERIFICA+STERGE. |
+| `Plan_Cercetare_Specii.md` (30 KB) | G | EXTRAGE+STERGE | tabelul de stare a cercetarii intra in `docs/ROADMAP.md` (sectiunea Continut), daca are itemi deschisi |
+
+### 5.5 `tools/` (D8)
+| Fisier | Actiune | Dovada |
+|--------|---------|--------|
+| `md_to_html.py` | MUTA in `scripts/md_to_html.py` (`git mv`) | convertor MD → HTML pentru tab-urile de specii (workflow specie noua) |
+| `refine_iz_files.py` | STERGE | trimite la `content/Gemini_Research/`, care NU mai exista |
+| `cleanup_duplicates.py`, `implement_ii1_costs.py`, `implement_ii2_notifications.py`, `implement_ii4_csv.py`, `implement_n8_n17.py`, `implement_v1_v4_v6.py`, `patch_n3_stoc.cjs`, `patch_n4_stats.cjs`, `patch_n5_n2.cjs` | STERGE | scripturi de o singura folosinta (aprilie 2026) care au patchuit deja `index.html`/`app.js`. Verifica cu grep ca nu sunt apelate din `package.json`, `.github/`, `scripts/`, `api/`, `public/`, `tests/`. |
+
+### 5.6 Doar local (L) — ZIP+STERGE (D2)
+| Cale | Marime | Actiune |
+|------|--------|---------|
+| `Gemini_Documentatie/` | 1 MB | ZIP+STERGE (nu deschide continutul) |
+| `Poze_Pomi/` (Pom.jpeg, Coacaz_rosu.jpeg) | 964 KB | ZIP+STERGE |
+| `Poza_Info.png`, `Poza_Info_2.png`, `livada-mobil-jurnal-360.png` | 512 KB | ZIP+STERGE |
+| `Livada_Mea_Dashboard.html` | 36 KB | ZIP+STERGE (versiune veche standalone) |
+| `CheckPoint/` (checkpoint 04-05, 04-06) | 12 KB | ZIP+STERGE |
+| `.playwright-mcp/` (log-uri + snapshot-uri) | 55 KB | ZIP+STERGE |
+| `livada-backup-2026-04-07.json` | 1 KB | ZIP+STERGE (fara deschidere) |
+| `.claude-outputs/CSP_MIGRATION_PLAN.md` | 11 KB | MUTA in `docs/audit/CSP_MIGRATION_PLAN.md` (H1 inca deschis) |
+| `.claude-outputs/fortify/2026-06-24_034604/fortify_report.md` + `plan.md` + `EXECUTION_REPORT.md` | — | MUTA consolidat in `docs/audit/FORTIFY_2026-06-24.md` |
+| `.claude-outputs/PERF_REPORT_20260410.md` + `PERF_IMPLEMENTATION_20260410.md` | 19 KB | MUTA consolidat in `docs/audit/PERF_2026-04-10.md` |
+| `.claude-outputs/vercel_envs.json` | 22 KB | STERGE FARA DESCHIDERE, NU intra in zip (posibil dump de env vars) |
+| `.claude-outputs/fortify/2026-06-24_034604/capabilities.json` + `findings.json` | — | ZIP+STERGE (datele brute; continutul util e deja consolidat in `docs/audit/FORTIFY_2026-06-24.md`) |
+| restul `.claude-outputs/` (audit/, doctor/, imbunatatiri/, improve/, review/, simplify/) | ~350 KB | ZIP+STERGE; folderul `.claude-outputs/` ramane gol (e in `.gitignore`) |
+
+### 5.7 Acest plan
+| Cale | G/L | Actiune |
+|------|-----|---------|
+| `restructurare.md` | G (din primul commit pe branch) | PASTREAZA pe durata executiei; la final jurnalul se copiaza in `docs/CHANGELOG.md`, apoi fisierul se sterge DOAR dupa confirmarea lui Roland |
+| `99_Blueprints/`, `logs/` | gol | STERGE (rmdir) |
+
+---
+
+## 6. Faze de executie (checklist)
+
+### FAZA 0 — Pregatire si baseline (zero modificari)
+- [ ] `git status` pe `main`, sincronizat cu `origin/main` (`git fetch && git status`). Singurul fisier nou permis e `restructurare.md` (acest plan). Orice alt fisier necomis → STOP.
+- [ ] `git tag pre-restructurare-2026-12 && git push origin pre-restructurare-2026-12`.
+- [ ] `git checkout -b chore/restructurare-2026-12`.
+- [ ] **Primul commit pe branch:** `git add restructurare.md && git commit -m "docs(plan): restructurare 2026-12"`. Dupa FIECARE faza: jurnalul (sectiunea 9) se completeaza si se comite, ca starea sa supravietuiasca unei compactari de context sau unei sesiuni noi.
+- [ ] `npx vitest run` → noteaza in jurnal: fisiere, teste, PASS/FAIL. Rosu → STOP.
+- [ ] `node --check public/app.js` → OK.
+- [ ] Re-masoara tabelul din sectiunea 5: `git ls-files`, `git status --ignored --short`, `du -sh`. Orice cale noua sau disparuta → STOP si intrebi.
+- [ ] Citeste (doar citire) modelul Marcaje: `C:\Proiecte\Statistica ITP\docs\mockups\marcaje-pagina.md`, `...\itp-manager\lib\marcaje.ts` (335 linii), `...\itp-manager\components\MarcajePagina.tsx` (595 linii), `...\itp-manager\tests\unit\marcaje.test.ts` (299 linii).
+- [ ] **STOP 1 — confirmare HIGH:** arata-i lui Roland lista FINALA de stergeri (sectiunile 5.3–5.6, cu marimi) + numele zip-ului. Astepti „da”.
+
+### FAZA 1 — Curatenie (commit-uri mici, cate unul pe grup)
+- [ ] **1a Zip:** creeaza `C:\Proiecte\_Arhiva\` daca lipseste. Zip cu PowerShell (`Compress-Archive`) pentru TOATE caile ZIP+STERGE din 5.6 (fara `vercel_envs.json`, `.env*`). Verificare inainte de orice stergere: numarul de fisiere din zip (`[IO.Compression.ZipFile]::OpenRead(...).Entries.Count`) = numarul de fisiere de pe disc, plus marimea zip-ului in jurnal.
+- [ ] **1b Mutari rapoarte vii:** `docs/audit/CSP_MIGRATION_PLAN.md`, `docs/audit/FORTIFY_2026-06-24.md`, `docs/audit/PERF_2026-04-10.md` (consolidare fara pierdere de continut).
+- [ ] **1c Stergeri locale:** caile ZIP+STERGE (dupa 1a verificat) + `vercel_envs.json` + folderele goale.
+- [ ] **1d Extragere `99_Plan_vs_Audit/`:**
+  - `docs/ROADMAP.md`: TOTI itemii nerezolvati (PENDING/PARTIAL/nebifati) din V3, V4, PLAN_v3, RECOMANDARI*, fortify plan, cu ID-ul original (ex. „V3-E1”, „V3-N2”, „V4-…”), status verificat in cod (grep: e implementat sau nu?) si prioritate P0–P3. Itemii livrati intre timp NU intra in roadmap; ii notezi in CHANGELOG.
+  - `docs/decisions/NNN_<slug>.md`: fiecare decizie confirmata (PLAN_DECISIONS.md, „Decizii inchise” din CLAUDE.md, deciziile din memoria proiectului). Format ADR scurt: Context · Decizie · Alternative respinse · Consecinte · Data · Sursa.
+  - **STOP 2:** arata-i lui Roland cuprinsul ROADMAP + lista deciziilor. Dupa „da” → `git rm -r 99_Plan_vs_Audit`.
+- [ ] **1e `content/`:** verificarile din 5.4, cu dovada (grep) in jurnal. Ce nu se poate dovedi → lista pentru Roland, nu se sterge.
+- [ ] **1f `tools/`:** `git mv tools/md_to_html.py scripts/md_to_html.py`; actualizeaza caile din interiorul scriptului daca sunt absolute; `git rm` pentru restul. Scoate `tools/html_output/` din `.gitignore` doar daca nu mai are sens.
+- [ ] **1g `.gitignore`:** curata intrarile pentru cai care nu mai exista (`CheckPoint/`, `content/Gemini_Research/...`, `Livada_Mea_Dashboard.html`, `tools/html_output/`, `.ruff_cache/`). PASTREAZA protectiile: `.env*`, `livada-backup-*.json`, `Gemini_Documentatie/`, `*.png` etc. (cu exceptiile pentru iconite).
+- [ ] Verificare faza: teste = baseline, `git diff --stat` pe caile inghetate = GOL, `git status` curat.
+
+### FAZA 2 — Documentatie si pointeri
+- [ ] **`CLAUDE.md` → ~8–10 KB:** pastreaza Proiect, Arhitectura, Structura (noua), Reguli, Conventii, Deploy, Autorizari durabile, Specii, tabelul API (actual), Variabile de mediu (doar cele active), Dependente externe, Localizare, „La start sesiune”. Muta in `docs/CHANGELOG.md`: Status sesiuni, Performance Baseline istoric, Imbunatatiri frost/prognoze, Audit findings rezolvate, istoricul V2/V3. Muta in `docs/decisions/`: deciziile inchise. Inlocuieste cu pointeri de un rand. Verificare: fiecare paragraf scos exista literal in destinatie (diff de continut, nu de pozitie).
+- [ ] **`README.md`:** rescris dupa `api/_ai.js` (`MODELS`), tabelul API si functiile reale. Fara modele retrase.
+- [ ] **Pointeri rupti:** grep dupa `99_Plan_vs_Audit`, `tools/`, `.claude-outputs/`, `plan.md`, `content/Gemini_Research`, `99_Blueprints`, `CheckPoint` in: `CLAUDE.md`, `README.md`, `ISSUES.md`, `docs/`, `tests/`, `.github/`, `scripts/`. In `CLAUDE.md`, `README.md`, `ISSUES.md` si `docs/` fiecare pointer se corecteaza sau se scoate. Un rezultat in `tests/`, `.github/` sau `scripts/` (cai inghetate) → STOP: nu modifici, raportezi (inseamna ca o stergere din Faza 1 a rupt ceva si trebuie reconsiderata).
+- [ ] **Memoria proiectului** (`C:\Users\Dell\.claude\projects\C--Proiecte-Livada\memory\`): corecteaza fisierele cu cai sau stare invechita: `reference_gemini_workflow.md` (`content/Gemini_Research/` nu mai exista; scriptul e acum in `scripts/md_to_html.py`), `project_livada.md` (17 → 20 specii, structura noua), pointerii catre `99_Plan_vs_Audit/` si `.claude-outputs/` din celelalte fisiere. NU sterge memorii fara motiv.
+- [ ] **Index memorie (`MEMORY.md`, 29 de randuri > 150 de caractere):** propune-i lui Roland compactarea (backup `MEMORY.md.bak-<data>`, randuri ≤ 150 de caractere care incep cu cuvintele-cheie, link-uri rupte reparate). Executi DOAR dupa „da”.
+- [ ] Verificare faza: teste = baseline, caile inghetate neatinse, push pe branch.
+
+### FAZA 3 — Raport de audit si upgrade (DOAR CITIRE)
+Livrabil: `docs/audit/AUDIT_UPGRADE_2026-12.md`. Baza de comparatie: `docs/ROADMAP.md` (Faza 1d) + `docs/audit/FORTIFY_2026-06-24.md` + `ISSUES.md`. Raportezi doar ce e NOU sau SCHIMBAT fata de ele; restul se trece ca „deja in ROADMAP: <ID>”.
+
+Pentru FIECARE categorie, tabel cu: Element · Stare actuala (dovada `fisier:linie` sau masuratoare) · Problema · Upgrade propus · Prioritate P0–P3 · Efort (S/M/L) · Cost (doar gratuit — regula proiectului) · Risc · Marcaj [CERT]/[PROBABIL]/[INCERT].
+
+| # | Categorie | Ce verifici minim |
+|---|-----------|-------------------|
+| 1 | Navigatie si UI mobil | 24 de tab-uri pe orizontala, accesibilitate (role/aria), atingeri ≥ 44 px, font ≥ 16 px, 360 px, iOS safe-area |
+| 2 | Modulele (ferestrele) | inventar real (vezi Faza 4): Jurnal, Calendar, Calculator (volum rezervor fix 10 L = V3-E1?), Meteo, Diagnostic, Intreaba AI, Galerie, Costuri, Planificator, Harta pomi, Inspectie, Comparator, Export PDF. Indicii deja gasite: `openModal("checklist")` din `app.js` nu are `id="modal-checklist"` in `index.html` (cod mort sau buton rupt?); `modal-comparator` exista, dar fara apel `openModal("comparator")` (cum se deschide?) |
+| 3 | Continut specii A–Z | completitudine pe sectiuni A–Z per specie, glosar, actualitate (preturi, soiuri) |
+| 4 | Meteo si alerte | `meteo-cron.js` (37 KB), praguri inghet, consens multi-model, fereastra de stropit, GDD, stare cron |
+| 5 | AI | `_ai.js` MODELS, lanturi fallback, cote reale (2.5 Flash 20/zi), Plant.id credite, verificarea modelelor live (`GET /models`, doar citire) |
+| 6 | Date si integrare | jurnal, cost, stoc, treeId, export CSV, backup/restore, Redis (chei, TTL, marime) |
+| 7 | PWA si offline | `sw.js` (strategii cache), manifest, instalare iOS (Safari nu are Periodic Sync / beforeinstallprompt), actualizare versiune |
+| 8 | Push si notificari | VAPID, abonamente, comportament iOS (push doar pentru PWA instalat, iOS 16.4+) |
+| 9 | Securitate | CSP (`unsafe-inline`, H1), origin/rate limit, DOMPurify (versiune), `npm audit`, expunerea rutelor publice |
+| 10 | Performanta + build | 1,25 MB HTML sursa / ~760 KB minificat, `app.js` 320 KB, FCP, lazy-load specii (V3-T3). **Minificatorul regex `scripts/minify-html.js`:** sterge spatiile din jurul `+` in CSS, deci `calc(a + b)` devine `calc(a+b)` = CSS invalid, ignorat de browser. Indiciu gasit: `public/index.html` contine deja `calc(100%+4px)` (2 aparitii) = regula moarta in productie [CERT pentru sursa, de confirmat efectul vizual]. Pasul JS sterge `//...` pana la capat de rand (ar rupe URL-uri din `<script>` inline). |
+| 11 | Teste si CI | acoperire pe rute, lipsa testelor de frontend, Playwright e2e, CI `test.yml` |
+| 12 | Operare | cron, cote, monitorizare (ai-status, ping), deploy, rollback, dependente (versiuni, `npm outdated`) |
+
+Reguli: nicio modificare de cod. Nicio cifra fara sursa. Informatii volatile (modele, limite, preturi) cu sursa + data. La final: top 10 upgrade-uri recomandate, in ordine, plus ce intra in `docs/ROADMAP.md`.
+- [ ] Commit `docs(audit): ...` + push pe branch.
+- [ ] Acceptare Fazele 0–3: `git diff --stat pre-restructurare-2026-12..HEAD -- api public tests package.json package-lock.json vercel.json .github` = GOL.
+- [ ] **POARTA OPTIONALA DE MERGE (intreaba-l pe Roland):** curatenia + documentatia + auditul sunt dovedit fara efect asupra aplicatiei. Ofera-i lui Roland sa le duci in `main` acum (merge `--no-ff`, smoke pe productie), separat de meniu si Marcaje, care vin apoi pe un branch nou `feat/meniu-marcaje` din `main`. Recomandat: DA, ca o problema la meniu sa nu blocheze curatenia. Daca refuza, continui pe acelasi branch.
+
+### STOP 2b — Machete inainte de cod (Fazele 4 si 5)
+Ce a decis Roland: D4, D5, D9. Valorile de detaliu de mai jos marcate **[DE CONFIRMAT]** sunt implicite propuse de planificator, NU decise de Roland. Inainte de a scrie cod pentru meniu si Marcaje:
+- [ ] Deseneaza in `docs/mockups/meniu-si-marcaje.md` (ASCII, latime 360 px) : antetul cu ☰ si titlul sectiunii, ecranul meniului (grila + cautare + sectiuni), panoul Marcaje, formularul, un chenar desenat. Fiecare valoare implicita apare marcata [DE CONFIRMAT].
+- [ ] Le prezinti lui Roland (AskUserQuestion pentru valorile [DE CONFIRMAT], max 3 pe runda, recomandarea prima). Codul incepe doar dupa confirmare. Macheta confirmata se comite.
+
+Valori [DE CONFIRMAT] cunoscute: pozitia butonului 📍 (stanga-jos) · titlul sectiunii in antet · sectiunea „Setări” in meniu · cele 5 butoane ale barei de jos raman neschimbate · limita de 500 de marcaje · „Golește tot” sterge si de pe server (toate dispozitivele) sau doar local · numele fisierului exportat · **autorul marcajului** (recomandat: la prima pornire a comutatorului se cere un nume scurt, ex. „Roland”, „Mama”, „Tata”, retinut pe dispozitiv si salvat in campul `autor` al fiecarui marcaj, ca sa se stie cine a cerut ce; fara cont si fara parola) · cine poate sterge marcajele altcuiva. (Rezolvat: toti utilizatorii pot pune marcaje — D10.)
+
+### FAZA 4 — Meniu ☰ + grila (D4)
+**Fapte din cod (2026-12-02):**
+- Bara de tab-uri: `public/index.html` ~1720–1800, `<nav class="tabs-wrapper" id="tabsWrapper">` → `#tabsBar`, 24 `.tab[data-tab]` grupate prin `.tab-sep` (Sâmburoase, Semințoase, Arbuști, Altele, Glosar). Continutul e in `.tab-content` cu `id` = `data-tab`.
+- Comutarea tab-urilor depinde de elementele `.tab[data-tab]`: `public/app.js:37` (handler click), `:212`, `:258`, `:334`, `:373` (cautare / recente), `:6320`, `:6423`, `:6428`.
+- Bara de jos: `public/index.html` ~29161, `<nav class="bottom-bar">` cu Calculator, Jurnal, Calendar, Meteo, Export.
+- Module: `openModal(...)` pentru ask, calendar, calculator, checklist, costs, diagnose, gallery, inspection, jurnal, meteo, planner, treemap, comparator.
+
+**Reguli pentru build (valabile si in Faza 5) — din cauza minificatorului regex:**
+- Niciun `<script>` inline nou in `index.html`: tot JS-ul nou merge in `public/app.js`.
+- In CSS-ul nou din `index.html`: niciun `+` sau `-` binar in `calc()`. Foloseste variabile CSS calculate altfel (ex. `padding-bottom: max(12px, env(safe-area-inset-bottom))`, sau o variabila `--sab: env(safe-area-inset-bottom)` aplicata pe doua proprietati separate), ori pune regula respectiva intr-un fisier CSS extern doar daca e strict necesar.
+- Dupa deploy-ul de preview: descarca HTML-ul servit si verifica cu grep ca regulile noi (selectori + `env(safe-area-inset-...)`) au supravietuit minificarii.
+
+**Inventar inainte de cod (in jurnal):**
+- [ ] Toate referintele la tab-uri: grep `\.tab\b`, `data-tab`, `tabsBar`, `tabsWrapper`, `tab-sep`, `tab-icon` in `public/app.js` + `public/index.html` + CSS.
+- [ ] **Comportamente legate de CLICK pe tab (nu de activare):** ex. `app.js:6320` asculta click pe tab-ul `azi`. Cand bara dispare, astfel de listener-e mor fara eroare. Fiecare se listeaza si se muta in `activateTab` (sau intr-un hook apelat de el).
+- [ ] Toate modulele REALE: fiecare `id="modal-*"` + fiecare apel `openModal(...)` + fiecare buton care deschide ceva (inclusiv Export PDF). Nu hardcoda un numar; meniul arata exact inventarul.
+- [ ] Tabel de paritate „inainte / dupa” per tab si per modul (ce se intampla la deschidere: incarcari de date, randari, focus), completat in Faza 7.
+
+**Cerinte:**
+- [ ] **Refactor fara pierderi:** extrage logica din handler-ul de la `app.js:37` intr-o functie unica `activateTab(id)`. Toate cele 8 locuri de mai sus folosesc `activateTab` in loc sa caute sau sa dea click pe `.tab[data-tab]`. ID-urile tab-urilor NU se schimba (cautarea, recentele, starea salvata si legaturile interne raman valide).
+- [ ] **Antet:** buton ☰ (min 44×44 px, `aria-label="Meniu"`, `aria-expanded`, `aria-controls`) + titlul sectiunii curente (lipsind bara de tab-uri, utilizatorul trebuie sa stie unde e: ex. „🍒 Cireș”).
+- [ ] **Ecranul meniului:** overlay pe tot ecranul, `role="dialog"`, `aria-modal="true"`, focus trap, inchidere cu ✕ / Esc / butonul Inapoi de pe Android (`history.pushState` la deschidere + `popstate` la inchidere) / tap pe un card.
+  - Sus: camp de filtrare (filtreaza cardurile dupa nume, fara diacritice obligatorii: „cires” gaseste „Cireș”). Accesul la cautarea existenta in continut (`#searchPanel`) ramane.
+  - Sectiuni: **Principal** (Azi, AI, Plan Livadă) · **Module** (toate modulele din inventar + Export PDF) · **Specii** pe 4 grupe (Sâmburoase, Semințoase, Arbuști, Altele) · **Referință** (Glosar) · **Setări** (comutatorul „Mod marcaje” din Faza 5 + ce setari exista deja, ex. tema).
+  - Grila: `display:grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr))` → 3 coloane la 360 px; card = iconita + eticheta ≥ 16 px, inaltime ≥ 72 px; cardul activ evidentiat; doar variabile CSS (fara culori hardcodate), mod intunecat corect.
+- [ ] **Bara de jos ramane** (cele 5 butoane actuale). Bara orizontala de tab-uri se scoate din DOM DOAR dupa ce refactorul `activateTab` e testat.
+- [ ] **Android + iPhone:**
+  - `<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">` (pastreaza `user-scalable=yes`: zoom-ul ramane permis).
+  - `env(safe-area-inset-top/bottom/left/right)` pe antet, overlay, bara de jos si butonul 📍 (notch, Dynamic Island, bara de gesturi).
+  - Inaltime cu `100dvh` (fallback `100vh`); blocarea scroll-ului din spate cand meniul e deschis (`overflow:hidden` pe body + `overscroll-behavior: contain` pe overlay); fara `:hover` ca singura indicatie; `-webkit-tap-highlight-color` controlat; `prefers-reduced-motion` respectat.
+  - Inputul de filtrare cu `font-size: 16px` (altfel iOS face zoom automat la focus).
+  - Testat si in modul PWA instalat (standalone) si in landscape.
+- [ ] **Teste:** `npx vitest run` = baseline; `node --check public/app.js`; Playwright pe preview (Faza 7).
+
+### FAZA 5 — Marcaje: pin + chenar + sincronizare (D5, D9)
+**Model:** ITP (pin la click, 4 tipuri 💡 vreau / ✏️ schimbă / ❌ nu / ❓ întrebare, nota ≤ 2000 caractere, localStorage, export JSON `versiune: 1`). In Livada: JS vanilla (fara React), plus **chenar** si **sincronizare**.
+
+**Frontend (`public/app.js` + CSS in `public/index.html`):**
+- [ ] **Activare:** comutator „Mod marcaje” in ☰ → Setări; stare in `localStorage["livada-marcaje-on"]`. Oprit → nimic vizibil, niciun listener activ.
+- [ ] **Buton plutitor** `📍 Marcaje · N` (stanga-jos, deasupra barei de jos, cu safe-area). Deschide un panou: „+ Pin”, „+ Chenar”, „⬇ Descarcă (.json)”, „🗑 Golește tot” (confirmare in aplicatie, NU `confirm()` nativ), lista „Pe ecranul ăsta (n)” / „Pe alte ecrane (n)”. Tap pe un rand → deschide tab-ul sau fereastra respectiva + derulare la marcaj.
+- [ ] **Adaugare pin:** overlay semitransparent, text „Atinge locul · ✕ renunță”, tap → pin numerotat + formular (tip obligatoriu, nota obligatorie, contor 0/2000, Renunță / Salvează).
+- [ ] **Adaugare chenar:** overlay cu `touch-action: none`, Pointer Events (`pointerdown` / `pointermove` / `pointerup` + `setPointerCapture`), merge identic cu degetul si cu mouse-ul. Dreptunghi trasat live; sub 16×16 px → devine pin. Dupa ridicarea degetului → acelasi formular. Chenarul e desenat cu contur in culoarea tipului + numarul in colt.
+- [ ] **Ancorare robusta:** fiecare marcaj retine `ecran` (`tab:<id>` sau `modal:<nume>`), `selector` (cel mai apropiat element cu `id` sau atribut stabil; fallback: cale `nth-of-type` sub `.tab-content` / modal), `text_ancora` (primele ~40 de caractere vizibile), `zona` relativa la element (`x_rel`, `y_rel`, `w_rel`, `h_rel`; la pin w/h = 0), `viewport` (w, h). Redesenare la scroll, resize, rotire, schimbare de tab, deschidere/inchidere de fereastra (`requestAnimationFrame`, fara layout thrashing). Ancora negasita → marcajul apare in lista cu „⚠ locul nu mai exista”, nu dispare.
+- [ ] **Editare / stergere:** tap pe pin/chenar → formular cu Editează / Șterge.
+- [ ] **Securitate:** nota se afiseaza DOAR cu `textContent` (niciodata `innerHTML`); lungimi limitate si pe client.
+- [ ] **Stocare:** localStorage intai (functioneaza offline), apoi sincronizare cu `/api/marcaje`: la pornire (GET + imbinare), la fiecare modificare (POST, cu debounce) si la evenimentul `online` (coada offline). Imbinare dupa `id` + `actualizat_la` (castiga cel mai nou); stergerile ca tombstone (`sters: true`) ca sa nu reapara de pe alt dispozitiv.
+- [ ] **Export JSON:** `marcaje-livada-AAAA-LL-ZZ.json`, compatibil cu ITP + campuri noi:
+```json
+{
+  "versiune": 1,
+  "generat_la": "2026-12-02T10:00:00+02:00",
+  "origine": "https://livada-mea-psi.vercel.app",
+  "marcaje": [
+    {
+      "nr": 1, "id": "m_…", "tip": "schimba", "nota": "…",
+      "forma": "chenar",
+      "ecran": "tab:cires",
+      "selector": "#cires .section:nth-of-type(3) table",
+      "text_ancora": "Calendar tratamente",
+      "zona": { "x_rel": 0.10, "y_rel": 0.20, "w_rel": 0.60, "h_rel": 0.25 },
+      "viewport": { "w": 360, "h": 800 },
+      "dispozitiv": "mobil",
+      "autor": "Roland",
+      "creat_la": "…", "actualizat_la": "…"
+    }
+  ]
+}
+```
+
+**Backend `api/marcaje.js` (Edge, dupa modelul `api/journal.js`):**
+- [ ] `export const config = { runtime: "edge" }`; `checkOrigin` + `rateLimit` + `corsHeaders` din `_auth.js`; `withTimeout` din `_timeout.js`.
+- [ ] GET → lista; POST → imbinare (validare stricta: `id` string ≤ 40, `tip` ∈ {vreau, schimba, nu, intrebare}, `forma` ∈ {pin, chenar}, `nota` ≤ 2000, `ecran` ≤ 80, `selector` ≤ 300, `text_ancora` ≤ 80, `autor` ≤ 30 (optional), numere in [0, 1] pentru `zona`, date ISO); limita body 100 KB (413); maxim 500 de marcaje; DELETE → golire (tombstone global sau stergere cheie).
+- [ ] **Cheie Redis separata pe mediu:** `livada:marcaje` in productie, `livada:marcaje:preview` in rest. Testele de pe preview NU scriu in datele de productie. ATENTIE: daca `process.env.VERCEL_ENV` nu e expus pe Edge, conditia `!== "production"` ar trimite si productia pe cheia de preview. Fa conditia pozitiva (`VERCEL_ENV === "production"` → cheia de productie) SI confirma la primul deploy de preview ce valoare vede ruta (camp temporar `env` in raspunsul GET pe preview, scos inainte de merge). Daca variabila lipseste → STOP si raportezi.
+- [ ] `tests/marcaje.test.js` (stilul testelor existente, router de fetch mock): OPTIONS, origin respins, GET gol, POST valid, POST invalid (fiecare camp), 413, imbinare (mai nou castiga), tombstone, limita de 500, cheia preview vs productie.
+- [ ] `sw.js`: confirma ca `/api/` ramane network-only (`public/sw.js:99`) → nimic de schimbat.
+- [ ] Actualizeaza tabelul API din `CLAUDE.md` (randul `marcaje.js`).
+
+### FAZA 6 — `/nativ` (ultima, commit separat)
+- [ ] Ruleaza `/nativ` (instalare) pe structura curata. Plan verificat pe 2026-12-02: creeaza `.claude/nativ.json`, `.claude/scripts/*` (5), `.claude/rules/00_nativ.md`, `.meta/{profile,resume,decisions}.yaml`, `.meta/schemas/*` (3), `RUNBOOK.md`, `.claude-outputs/README.md`; adauga hook-urile SessionStart + Stop in `.claude/settings.local.json` si un bloc `nativ` in `.gitignore`; sare peste `ISSUES.md` (exista).
+- [ ] `.meta/resume.yaml` → starea reala dupa restructurare; `.meta/decisions.yaml` → indexul catre `docs/decisions/` + memoria.
+- [ ] `verifica.py` → scor ≥ 90. Comenzi de proiect propuse prin AskUserQuestion (recomandat: verificare modele AI, procesare marcaje exportate).
+- [ ] Commit `chore(nativ): ...` doar cu fisierele urmarite (`.meta/` neautomat, `RUNBOOK.md`, `.gitignore`).
+
+### FAZA 7 — Verificare finala pe preview (Playwright)
+- [ ] Push pe branch → deploy de preview Vercel (sau `vercel` preview). Asteapta READY; build-ul de preview trebuie sa treaca (`npm run build` ruleaza acolo).
+- [ ] Playwright pe URL-ul de preview, cu doua profiluri: **Android** 360×800 (touch) si **iPhone** 390×844 (touch). Playwright MCP ruleaza de regula doar Chromium: un test la 390 px in Chromium NU e o verificare iPhone. Daca WebKit nu e disponibil, profilul iPhone se raporteaza `[NEVERIFICAT automat — doar Chromium 390 px]`, iar acceptarea pentru iPhone e testul lui Roland pe telefonul real (STOP 3).
+  - fiecare din cele 24 de sectiuni se deschide din ☰ si afiseaza continutul corect (titlul din antet = sectiunea);
+  - fiecare modul din inventarul Fazei 4 se deschide din ☰; cele 5 butoane din bara de jos functioneaza ca inainte;
+  - tabelul de paritate „inainte / dupa” (Faza 4) e complet: ce facea un tab sau un modul inainte face si acum;
+  - HTML-ul servit contine regulile CSS noi intacte dupa minificare (grep);
+  - cautarea in continut + „cautari recente” duc la tab-ul corect (`activateTab`);
+  - butonul Inapoi inchide meniul; filtrul „cires” gaseste „Cireș”;
+  - Marcaje: pornire comutator → pin + chenar (drag) → editare → stergere → reload (persista) → al doilea context de browser vede marcajele (sync) → export JSON valid;
+  - 0 erori in consola, 0 cereri esuate (in afara celor asteptate).
+- [ ] Capturi de ecran: meniu deschis (Android + iPhone), un chenar desenat, panoul Marcaje.
+- [ ] Teste: `npx vitest run` → baseline + testele noi, 0 FAIL. CI GitHub verde pe branch.
+- [ ] **STOP 3:** raport catre Roland cu URL-ul de preview + capturile + rezumatul. Il rogi sa incerce pe telefonul lui. Astepti „da” pentru productie.
+
+### FAZA 8 — Productie (doar dupa „da”)
+- [ ] `git checkout main && git merge --no-ff chore/restructurare-2026-12 && git push origin main` (auto-deploy). Verifica deploy-ul READY.
+- [ ] Smoke pe productie: pagina 200, `/api/ping` (`stale:false`), `/api/ai-status`, `/api/marcaje` GET 200, meniul ☰ pe 360 px.
+- [ ] Rollback daca e nevoie: promote pe deploy-ul anterior din Vercel sau revert pe merge-commit (fara force push).
+- [ ] Actualizeaza `ISSUES.md` (jurnal), `docs/CHANGELOG.md`, `CLAUDE.md` (status), memoria proiectului (o intrare `project_restructurare_202612.md` + o linie in `MEMORY.md`).
+- [ ] Sterge acest fisier `restructurare.md` doar dupa ce Roland confirma; jurnalul de mai jos se copiaza intai in `docs/CHANGELOG.md`.
+
+---
+
+## 7. Criterii de acceptare (toate obligatorii)
+
+1. Toate testele trec; numarul >= baseline-ul din Faza 0 (+ testele noi pentru `marcaje`).
+2. Fazele 0–3 nu modifica nicio cale inghetata (dovada: `git diff --stat` gol).
+3. Zip-ul exista in `C:\Proiecte\_Arhiva\`, are acelasi numar de fisiere ca sursa si e notat in jurnal.
+4. Niciun pointer rupt (grep-ul din Faza 2 = 0 rezultate necorectate).
+5. Fiecare sectiune si fiecare modul din inventar se deschide din meniul nou: verificat automat pe Android (Playwright 360 px) si pe iPhone prin testul real al lui Roland (sau WebKit, daca e disponibil).
+6. Marcaje: pin + chenar + editare + stergere + persistenta + sync + export, verificate e2e pe preview; productia nu contine date de test.
+7. `CLAUDE.md` ≤ ~10 KB, fara pierdere de informatie (totul se regaseste in `docs/`).
+8. `docs/audit/AUDIT_UPGRADE_2026-12.md` acopera toate cele 12 categorii, cu dovezi.
+9. `/nativ verifica` ≥ 90/100.
+10. Productia atinsa doar dupa „da”-ul lui Roland; smoke verde.
+
+---
+
+## 8. Raport final catre Roland (format)
+
+```
+BRANCH / MERGE:   chore/restructurare-2026-12 → main (<commit>) | tag inapoi: pre-restructurare-2026-12
+TESTE:            <inainte> → <dupa> (0 FAIL) | CI: <verde/rosu>
+ARHIVA:           C:\Proiecte\_Arhiva\Livada_<data>.zip (<N> fisiere, <MB>)
+STERSE / MUTATE:  <numar + lista scurta>; spatiu eliberat <MB> (fara node_modules)
+DOCUMENTE:        CLAUDE.md <KB inainte> → <KB dupa>; docs/ROADMAP.md (<N> itemi); docs/decisions/ (<N>)
+AUDIT:            docs/audit/AUDIT_UPGRADE_2026-12.md — top 10 upgrade-uri: …
+MENIU:            ☰ + grila — verificat Android 360 + iPhone 390 (capturi: …)
+MARCAJE:          pin + chenar + sync — verificat e2e (capturi: …)
+NATIV:            scor <inainte> → <dupa>/100
+DE FACUT DE TINE: <ex. incearca pe telefon, porneste „Mod marcaje”>
+```
+
+---
+
+## 9. Jurnal de executie (completeaza dupa fiecare faza)
+
+| Data/ora | Faza | Ce s-a facut | Dovada (comanda + output scurtat) | Commit |
+|----------|------|--------------|-----------------------------------|--------|
+| | 0 | | | |
