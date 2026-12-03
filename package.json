@@ -10,7 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "build": "node scripts/update-deploy-date.js && node scripts/minify-html.js && node --check public/app.js"
+    "build": "node scripts/update-deploy-date.js && node scripts/minify-html.js && node scripts/minify-js.js && node --check public/app.js"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^4.1.4",
+    "esbuild": "^0.28.2",
     "vitest": "^4.1.4"
   },
   "overrides": {
