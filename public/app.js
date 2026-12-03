@@ -1106,6 +1106,7 @@ function deleteJurnalEntry(id) {
     });
     saveJurnalEntries(entries);
     renderJurnal();
+    queueJournalDelete(id);
     syncDeleteJournal(id);
   } catch (err) {
     showToast("Eroare la stergere: " + err.message);
@@ -5331,6 +5332,24 @@ function journalBatches(entries, max) {
 }
 // Dupa trimitere: intrarile trimise raman cum sunt local (serverul le are acum asa);
 // celelalte primesc campurile serverului, pastrand campurile doar-locale (AU-6-1).
+// V3-E7: raspunsul GET /api/journal?deleted=1 = { entries, deleted }; serverele vechi dau lista simpla
+function journalRemoteParts(body) {
+  if (Array.isArray(body)) return { entries: body, deleted: [] };
+  if (body && Array.isArray(body.entries))
+    return { entries: body.entries, deleted: Array.isArray(body.deleted) ? body.deleted : [] };
+  return null;
+}
+// Scoate din lista locala intrarile sterse pe alt telefon (tombstone-uri de pe server)
+function journalDropDeleted(local, deleted) {
+  if (!deleted || !deleted.length) return local || [];
+  var gone = {};
+  deleted.forEach(function (id) {
+    gone[String(id)] = true;
+  });
+  return (local || []).filter(function (e) {
+    return !(e && gone[String(e.id)]);
+  });
+}
 function journalMergeAfterSync(local, remote, sentIds) {
   var map = new Map();
   (local || []).forEach(function (e) {
@@ -5345,6 +5364,50 @@ function journalMergeAfterSync(local, remote, sentIds) {
   });
 }
 // JOURNAL-DIFF:end
+// V3-E7: stergerile facute offline (sau esuate) asteapta in coada si se trimit la urmatoarea
+// sincronizare — altfel intrarea revenea de pe server la primul GET.
+function _pendingJournalDeletes() {
+  try {
+    var v = JSON.parse(localStorage.getItem("livada-journal-pending-deletes") || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+function _savePendingJournalDeletes(list) {
+  try {
+    if (list.length) localStorage.setItem("livada-journal-pending-deletes", JSON.stringify(list));
+    else localStorage.removeItem("livada-journal-pending-deletes");
+  } catch (e) {}
+}
+function queueJournalDelete(id) {
+  var list = _pendingJournalDeletes();
+  if (list.indexOf(id) === -1) list.push(id);
+  _savePendingJournalDeletes(list.slice(-500));
+}
+async function syncDeleteJournal(id) {
+  if (!navigator.onLine) return false;
+  try {
+    var res = await authFetch("/api/journal", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: id }),
+    });
+    if (!res.ok) return false;
+    _savePendingJournalDeletes(
+      _pendingJournalDeletes().filter(function (x) {
+        return x !== id;
+      }),
+    );
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+async function flushJournalDeletes() {
+  var list = _pendingJournalDeletes();
+  for (var i = 0; i < list.length; i++) await syncDeleteJournal(list[i]);
+}
 async function syncJournal(retryCount) {
   if (_isSyncing) {
     _pendingSync = true;
@@ -5362,7 +5425,9 @@ async function syncJournal(retryCount) {
     // AU-6-3: intai citim serverul, apoi trimitem DOAR intrarile noi/modificate, in loturi
     // sub limita de 100 KB a rutei (inainte: tot jurnalul la fiecare sincronizare → 413 definitiv
     // peste ~324 intrari).
-    var pullRes = await authFetch("/api/journal");
+    // V3-E7: intai stergerile ramase in coada, apoi citirea (cu lista stergerilor de pe server)
+    await flushJournalDeletes();
+    var pullRes = await authFetch("/api/journal?deleted=1");
     if (!pullRes.ok) {
       // 429 = rate limit — NU reincerca (agraveaza problema)
       if (pullRes.status === 429) {
@@ -5373,8 +5438,15 @@ async function syncJournal(retryCount) {
       }
       throw new Error("sync pull fail");
     }
-    var remote = await pullRes.json();
-    if (!Array.isArray(remote)) throw new Error("sync pull format");
+    var parts = journalRemoteParts(await pullRes.json());
+    if (!parts) throw new Error("sync pull format");
+    var remote = parts.entries;
+    // intrarile sterse pe alt telefon dispar si de aici (si nu se mai trimit inapoi)
+    if (parts.deleted.length) {
+      var before = getJurnalEntries();
+      var kept = journalDropDeleted(before, parts.deleted);
+      if (kept.length !== before.length) saveJurnalEntries(kept);
+    }
     var toSend = journalDiff(getJurnalEntries(), remote);
     var batches = journalBatches(toSend, JOURNAL_POST_MAX);
     var sentIds = {};
@@ -5452,16 +5524,6 @@ function updateSyncBadge(customLabel) {
   badge.className = "sync-badge " + (cls[jSyncStatus] || "");
   badge.innerHTML =
     '<span class="sd"></span> ' + (customLabel || labels[jSyncStatus] || "");
-}
-async function syncDeleteJournal(id) {
-  if (!navigator.onLine) return;
-  try {
-    await authFetch("/api/journal", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: id }),
-    });
-  } catch (e) {}
 }
 
 // ====== FROST & DISEASE ALERTS ======
