@@ -8,7 +8,7 @@ meta:
 
 current_event:
   data: "2026-12-03"
-  rezumat: "P2 (PLAN_P2_2026-12-03.md): AU-3-5 Zmeur Galben (MD = sursa, H unificat), calendar implicit Saptamana, AU-4-2/4-3 ore locale meteo + push corect, AU-8-3/8-4 push, AU-7-1 offline prima vizita, AU-5-4 Plant.id total, AU-10-3, AU-11-3 CI Node 24, AU-3-4 Afin, V3-E8 copii automate, V3-N12 irigare, V3-N13 alertele mele, V4-I4 istoric diagnostice, V4-E5 filtre galerie, V3-E7 stergeri jurnal (tombstone HASH + chei pe mediu), AU-11-2 teste meteo-cron, AU-10-2 app.js minificat (esbuild). Incident: intrari de test in jurnalul de productie, sterse + tombstone. 517 teste."
+  rezumat: "P2 (PLAN_P2_2026-12-03.md): AU-3-5 Zmeur Galben (MD = sursa, H unificat), calendar implicit Saptamana, AU-4-2/4-3 ore locale meteo + push corect, AU-8-3/8-4 push, AU-7-1 offline prima vizita, AU-5-4 Plant.id total, AU-10-3, AU-11-3 CI Node 24, AU-3-4 Afin, V3-E8 copii automate, V3-N12 irigare, V3-N13 alertele mele, V4-I4 istoric diagnostice, V4-E5 filtre galerie, V3-E7 stergeri jurnal (tombstone HASH + chei pe mediu), AU-11-2 teste meteo-cron, AU-10-2 app.js minificat (esbuild). Incident: intrari de test in jurnalul de productie, sterse + tombstone. 518 teste. Restaurarea din copii castiga in fata stergerilor (?restore=1)."
   urmeaza: "Ramase P2: AU-6-5 (sincronizare pomi/stoc/costuri, cere ADR: GET public), AU-3-3 (surse/preturi 2026, decizie Roland), AU-12-1 (monitor extern, cont), V4-N5/V3-N9/V3-N10 (cota vision, decizie Roland), V4-R2 (amanat, CONT-3), OPS-2. De confirmat de Roland pe telefon: calendar Saptamana; Copii automate; Alertele mele; dezactivare notificari; I-Y + mod avion; dictarea; restaurare backup vechi."
   reluare: "PLAN_P2_2026-12-03.md + docs/CHANGELOG.md (randurile 2026-12-03) + ISSUES.md jurnal #15"
 
