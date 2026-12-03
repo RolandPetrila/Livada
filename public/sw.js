@@ -12,7 +12,7 @@ const FONT_CACHE = "livada-fonts-v1";
 // AU-3-1: sectiunile I–Y ale speciilor (public/specii/*.html), cache separat pe versiunea
 // continutului → nu se re-descarca la fiecare deploy, doar cand se schimba textele.
 // SPECII:start (generat de scripts/md_to_html.py --fragmente; nu edita manual)
-const SPECII_VERSION = "d280c0929498";
+const SPECII_VERSION = "9676557adfd2";
 const SPECII_FILES = ["/specii/cires.html", "/specii/visin.html", "/specii/cais.html", "/specii/piersic.html", "/specii/prun.html", "/specii/migdal.html", "/specii/par-clapp.html", "/specii/par-williams.html", "/specii/par-hosui.html", "/specii/par-napoca.html", "/specii/mar-florina.html", "/specii/mar-golden.html", "/specii/zmeur.html", "/specii/zmeur-galben.html", "/specii/mur.html", "/specii/mur-copac.html", "/specii/afin.html", "/specii/alun.html", "/specii/rodiu.html", "/specii/kaki.html"];
 // SPECII:end
 const SPECII_CACHE = "livada-specii-" + SPECII_VERSION;

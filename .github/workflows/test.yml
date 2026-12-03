@@ -18,14 +18,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # AU-11-3: actiuni pe Node 24 (v4 rula pe Node 20, depreciat) + Node 24 pentru teste
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - name: Install deps
         run: npm ci
       - name: Ruleaza teste
         run: npm test
-      - name: Verifica sintaxa app.js
-        run: node --check public/app.js
+      # artefactul minificat e verificat in tests/minify.test.js (calc() intact, fara build pe loc)
+      - name: Verifica sintaxa JS (app.js, sw.js, rutele api, scripturile de build)
+        run: |
+          for f in public/app.js public/sw.js api/*.js scripts/*.js; do
+            node --check "$f" || exit 1
+          done

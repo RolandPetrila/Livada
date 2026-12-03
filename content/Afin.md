@@ -111,7 +111,7 @@ Sulfatul de fier (FeSO₄) coboara pH-ul mai rapid decat sulful elementar si ofe
 Daca apa de irigare e alcalina (pH peste 7, frecvent in zona Nadlac):
 
 - Adauga 5-10 ml otet alb (9%) la 10 litri de apa de irigare
-- Sau: 1-2 ml acid citric la 10 litri
+- Sau: acid citric, orientativ 5-7 g la 10 litri (vezi doza unica in sectiunea I)
 - Masoara pH-ul apei rezultate cu banda de testare — tinteste 5.0-5.5
 - Aplica la fiecare udare
 
@@ -634,7 +634,7 @@ Chiar si in strat inaltat sau container, pH-ul creste treptat in timp. Trebuie m
 | Activitate          | Frecventa                           | Produs                                                | Detalii                                     |
 | ------------------- | ----------------------------------- | ----------------------------------------------------- | ------------------------------------------- |
 | Masurare pH         | Lunar                               | pH-metru sol (80-150 lei) sau benzi test (20 lei/set) | Tinta: 4.5-5.2                              |
-| Acidifiere irigare  | La fiecare udare, daca pH sol > 5.5 | Acid citric 1-2 g/10L apa                             | Masoara pH-ul apei rezultate: tinta 5.0-5.5 |
+| Acidifiere irigare  | La fiecare udare, daca pH sol > 5.5 | Acid citric ~5-7 g/10L apa (ajustat dupa pH, vezi I)  | Masoara pH-ul apei rezultate: tinta 5.0-5.5 |
 | Corectie urgenta pH | Daca pH sol depaseste 6.0           | Sulfat de fier (FeSO4) 100g/m²                        | Incorporeaza usor in substrat, uda imediat  |
 | Reacidifiere anuala | In martie                           | Sulf micronizat 50-80 g/m²                            | Imprastie pe suprafata substratului         |
 
@@ -642,9 +642,9 @@ Chiar si in strat inaltat sau container, pH-ul creste treptat in timp. Trebuie m
 
 - Apa din put in zona Nadlac are frecvent pH 7.0-7.5
 - La fiecare udare, apa alcalina "impinge" pH-ul substratului in sus
-- **Solutie simpla:** Adauga 1-2 g acid citric la 10 litri apa. Masoara cu banda de test. Tinta: pH apa 5.0-5.5
+- **Solutie simpla:** Acid citric — porneste cu 3 g la 10 litri, masoara cu banda de test si adauga cate 1 g pana ajungi la pH 5.0-5.5 (de obicei 5-7 g/10 L; doza unica e in sectiunea I)
 - Acidul citric este sigur, natural, se gaseste in orice magazin alimentar (2-3 lei/plic)
-- Alternativa: 5-8 ml otet alb 9% la 10 litri apa — efect similar, mai ieftin dar miros neplacut
+- Alternativa: otet alb 9% (porneste cu 5-8 ml la 10 litri) — mai ieftin, miros neplacut; doza se ajusteaza la fel, dupa pH-ul masurat
 
 **Atentie:** NU folosi otet de mere concentrat sau alte tipuri de acid in doze mari — pot afecta micorizele benefice din substrat.
 
@@ -723,6 +723,17 @@ Daca stratul inaltat nu este fezabil, exista soiuri cu toleranta mai ridicata la
 
 Apa din panza freatica / put in zona Nadlac are pH tipic 7.0-7.5 (cernoziom).
 Afinul necesita pH apa 5.5-6.0. Diferenta este SEMNIFICATIVA si necesita acidulare activa.
+
+**Necesar de apa (orientativ, la varf de vara):**
+
+- Tufa plantata de curand (anul 1): ~2-4 L/zi
+- Tufa de 1-1.2 m: ~10-15 L/zi
+- Tufa matura: ~15-18 L/zi in iulie-august
+- [PROBABIL] — Auburn University Extension (ANR-0663: 0.5-1 gal/zi plantatii noi, 3-4 gal/zi la 3-4 ft) si Michigan State University Extension (estimarea Ontario: ~4.5 gal ≈ 18 L/zi pentru tufa matura). Pe substrat de turba in container sau strat inaltat se uda mai des (picurare zilnica sau la 2 zile): substratul trebuie sa ramana reavan, nu ud si nu uscat.
+
+**Doza unica de acidulare (folosita peste tot in acest ghid):**
+
+- Acid citric: porneste cu 3 g la 10 L, masoara pH-ul apei si adauga cate 1 g pana la pH 5.0-5.5. Pentru apa de put obisnuita ies de regula 5-7 g la 10 L (0.5-0.7 g/L). [PROBABIL — Penn State Extension: 7-9 oz acid citric la 100 gal (≈ 0.5-0.7 g/L) scad apa de put cu aproximativ o unitate de pH; doza reala depinde de alcalinitatea (duritatea) apei, de aceea se masoara de fiecare data cand schimbi sursa de apa]
 
 Cost estimat acidulare (5-10 pomi, 2 udari/saptamana, iulie-august = 8 saptamani):
 
