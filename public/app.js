@@ -7311,6 +7311,9 @@ function applyRestore(data, sursa) {
 // AUTO-BACKUP:start
 var AUTO_BACKUP_KEEP = 7;
 var AUTO_BACKUP_PRE_RESTORE = "inainte-de-restaurare";
+// Copia zilei = PRIMA stare a zilei (nu se mai suprascrie), ca o greseala facuta azi sa poata fi
+// reparata; starea cea mai recenta sta separat in slotul „ultima”.
+var AUTO_BACKUP_LATEST = "ultima";
 // Cheile de sters: zilele (YYYY-MM-DD) mai vechi decat ultimele `keep`; slotul pre-restaurare ramane.
 function autoBackupToDelete(keys, keep) {
   var days = keys
@@ -7376,12 +7379,22 @@ function _backupTx(mode, fn) {
 }
 // Salveaza starea curenta sub `key` (implicit ziua de azi) si sterge zilele vechi. Nu arunca.
 function saveAutoBackup(key) {
-  var k = key || todayLocal();
   var data = collectBackup(localStorage);
   if (!Object.keys(data).length) return Promise.resolve(false);
-  return _backupTx("readwrite", function (store) {
-    store.put({ key: k, savedAt: Date.now(), data: data });
-  })
+  var today = todayLocal();
+  return (key
+    ? Promise.resolve(key)
+    : _backupTx("readonly", function (store) {
+        return store.getKey(today);
+      }).then(function (exists) {
+        return exists ? AUTO_BACKUP_LATEST : today;
+      })
+  )
+    .then(function (k) {
+      return _backupTx("readwrite", function (store) {
+        store.put({ key: k, savedAt: Date.now(), data: data });
+      });
+    })
     .then(function () {
       return _backupTx("readonly", function (store) {
         return store.getAllKeys();
@@ -7439,7 +7452,7 @@ function showAutoBackups() {
       el.innerHTML =
         '<p style="color:var(--text-dim);font-size:0.85rem;margin:0 0 8px;">Copii automate pe acest telefon (ultimele ' +
         AUTO_BACKUP_KEEP +
-        " zile). Dacă ștergi datele browserului dispar și ele — pentru siguranță păstrează și „Backup date” în fișier.</p>" +
+        " zile: prima stare a fiecărei zile + ultima salvare). Dacă ștergi datele browserului dispar și ele — pentru siguranță păstrează și „Backup date” în fișier.</p>" +
         rows
           .map(function (r) {
             var s = autoBackupSummary(r.data);
@@ -7447,9 +7460,11 @@ function showAutoBackups() {
             var label =
               r.key === AUTO_BACKUP_PRE_RESTORE
                 ? "Înainte de ultima restaurare"
-                : r.key === todayLocal()
-                  ? "Azi"
-                  : r.key.split("-").reverse().join(".");
+                : r.key === AUTO_BACKUP_LATEST
+                  ? "Ultima salvare"
+                  : r.key === todayLocal()
+                    ? "Azi, prima copie"
+                    : r.key.split("-").reverse().join(".") + ", prima copie";
             return (
               '<div class="auto-backup-row"><div><strong>' +
               escapeHtml(label) +
