@@ -26,6 +26,102 @@ export async function dailyAiCheck(kv, ms = 6000) {
 // F8.2: Prag frost ajustat +1.5°C pt microclimat Mures (livada la ~270m de rau)
 const FROST_THRESHOLD = 3.5;
 
+// AU-4-2: cu `timezone=Europe/Bucharest`, Open-Meteo da orele LOCALE fara fus („2026-12-03T14:00”).
+// `new Date("…T14:00")` le citeste ca UTC pe Vercel → ore decalate 2–3 h (ore trecute tratate ca
+// viitoare). Comparam siruri locale de acelasi format; luna/ziua sezonului tot in ora Romaniei.
+const TZ = "Europe/Bucharest";
+export function bucharestNow(date = new Date()) {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date)) {
+    p[x.type] = x.value;
+  }
+  const year = Number(p.year);
+  const month = Number(p.month);
+  const day = Number(p.day);
+  return {
+    year,
+    month,
+    day,
+    date: `${p.year}-${p.month}-${p.day}`,
+    // acelasi format ca `hourly.time` din Open-Meteo → comparatie lexicografica corecta
+    local: `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`,
+    dayOfYear: Math.round((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 0)) / 86400000),
+  };
+}
+
+// Pragul de inghet si speciile vizate dupa data (locala). AU-4-3: `shortTarget` (notificarea scurta)
+// vine din aceeasi ramura ca `speciesHint` (mesajul complet) — inainte banda de tranzitie spunea
+// „piersic/cais” in push si „rodiu, kaki” in mesaj; vara primea eticheta „tranzitie”.
+export function frostSeason({ month, day, dayOfYear }) {
+  const isActive =
+    (month === 3 && day >= 16) ||
+    month === 4 ||
+    month === 5 ||
+    month === 9 ||
+    month === 10 ||
+    (month === 11 && day <= 29);
+  const isSevereWinter = (month === 12 && day >= 16) || month === 1 || (month === 2 && day <= 14);
+  const isSummer = month >= 6 && month <= 8;
+  if (isActive) {
+    return {
+      threshold: FROST_THRESHOLD,
+      band: "activ",
+      isActive,
+      isSevereWinter,
+      speciesHint: "piersic, cais, migdal, rodiu",
+      shortTarget: "piersic/cais",
+    };
+  }
+  if (isSevereWinter) {
+    return {
+      threshold: -10,
+      band: "iarna-severa",
+      isActive,
+      isSevereWinter,
+      speciesHint: "rodiu si kaki — frost SEVER, risc mortalitate",
+      shortTarget: "rodiu/kaki",
+    };
+  }
+  if (isSummer) {
+    // inghet practic imposibil iunie–august; pastram pragul activ (lastari + fructe)
+    return {
+      threshold: FROST_THRESHOLD,
+      band: "vara",
+      isActive,
+      isSevereWinter,
+      speciesHint: "lastarii si fructele tuturor speciilor",
+      shortTarget: "pomii",
+    };
+  }
+  // Banda de tranzitie — pragul gliseaza liniar intre 3.5 si -10 (frac 0 = activ, 1 = iarna).
+  // Exemple: Nov 30 ~3.4°C, Dec 5 ~1°C, Dec 10 ~-4°C, Dec 15 ~-9°C; Feb 15 ~-9°C, Mar 10 ~1.5°C.
+  const autumn = month === 11 || month === 12;
+  const frac = autumn
+    ? Math.min(1, Math.max(0, (dayOfYear - 334) / (349 - 334))) // Nov 30 → Dec 15
+    : Math.min(1, Math.max(0, 1 - (dayOfYear - 46) / (74 - 46))); // Feb 15 → Mar 15
+  const threshold = Math.round((FROST_THRESHOLD - frac * (FROST_THRESHOLD + 10)) * 10) / 10;
+  return {
+    threshold,
+    band: `tranzitie (prag ${threshold}°C)`,
+    isActive,
+    isSevereWinter,
+    // toamna: pomii intra in repaus, sensibile raman rodiul si kaki; primavara: muguri porniti la
+    // speciile care infloresc devreme (migdal, cais, piersic)
+    speciesHint: autumn
+      ? "rodiu, kaki si soiuri in dormancy tardiva"
+      : "migdal, cais, piersic (muguri porniti), rodiu, kaki",
+    shortTarget: autumn ? "rodiu/kaki" : "migdal/cais/piersic",
+  };
+}
+
 const WMO_CODES = {
   0: "Cer senin",
   1: "Predominant senin",
@@ -281,65 +377,15 @@ export default async function handler(req) {
     //   - BANDA INTERMEDIARA (Nov-29→Dec-15 + Feb-15→Mar-15): pragul
     //     gliseaza linear intre 3.5°C si -10°C → elimina discontinuitatea
     //     sezoniera (inainte: 27 Feb -8°C silent, 1 Mar -8°C alert).
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    const day = now.getDate();
-    const nowMs = now.getTime();
-    const isActiveFrostSeason =
-      (month >= 3 && day >= 16 && month <= 5) ||
-      (month > 3 && month < 5) ||
-      month === 5 ||
-      (month >= 9 && month <= 10) ||
-      (month === 11 && day <= 29);
-    const isSevereWinter =
-      (month === 12 && day >= 16) || month === 1 || (month === 2 && day <= 14);
-    // Banda intermediara: interpolare liniara intre cele doua praguri.
-    // Exemple: Nov 30 ~3.4°C, Dec 5 ~1°C, Dec 10 ~-4°C, Dec 15 ~-9°C.
-    //          Feb 15 ~-9°C, Feb 28 ~-3°C, Mar 10 ~1.5°C.
-    let frostThresholdDynamic;
-    let bandLabel = "";
-    if (isActiveFrostSeason) {
-      frostThresholdDynamic = FROST_THRESHOLD;
-      bandLabel = "activ";
-    } else if (isSevereWinter) {
-      frostThresholdDynamic = -10;
-      bandLabel = "iarna-severa";
-    } else {
-      // Banda de tranzitie — lerpeaza intre 3.5 si -10 peste ~15 zile fiecare capat.
-      // Calculam fractiunea intre "ultima zi activ" si "prima zi iarna severa".
-      const dayOfYear = Math.floor(
-        (now - new Date(now.getFullYear(), 0, 0)) / 86400000,
-      );
-      // Nov 30 = day ~334, Dec 15 = day ~349 (toamna → iarna)
-      // Feb 15 = day ~46, Mar 15 = day ~74 (iarna → primavara)
-      let frac;
-      if (month === 11 || (month === 12 && day <= 15)) {
-        // Toamna → iarna
-        const startDoy = 334; // Nov 30
-        const endDoy = 349; // Dec 15
-        frac = Math.min(
-          1,
-          Math.max(0, (dayOfYear - startDoy) / (endDoy - startDoy)),
-        );
-      } else {
-        // Iarna → primavara (Feb 15 → Mar 15)
-        const startDoy = 46; // Feb 15
-        const endDoy = 74; // Mar 15
-        frac = Math.min(
-          1,
-          Math.max(0, 1 - (dayOfYear - startDoy) / (endDoy - startDoy)),
-        );
-      }
-      // frac=0 → activ (3.5), frac=1 → iarna (-10)
-      frostThresholdDynamic = FROST_THRESHOLD - frac * (FROST_THRESHOLD + 10);
-      frostThresholdDynamic = Math.round(frostThresholdDynamic * 10) / 10;
-      bandLabel = `tranzitie (prag ${frostThresholdDynamic}°C)`;
-    }
-    const speciesHint = isSevereWinter
-      ? "rodiu si kaki — frost SEVER, risc mortalitate"
-      : isActiveFrostSeason
-        ? "piersic, cais, migdal, rodiu"
-        : "rodiu, kaki si soiuri in dormancy tardiva";
+    // Pragul si speciile: frostSeason() (sezon activ 3.5°C, iarna severa -10°C, banda de
+    // tranzitie liniara intre ele, vara separat). Data si ora in Europe/Bucharest (AU-4-2).
+    const nowRo = bucharestNow();
+    const nowLocal = nowRo.local;
+    const season = frostSeason(nowRo);
+    const isSevereWinter = season.isSevereWinter;
+    const frostThresholdDynamic = season.threshold;
+    const bandLabel = season.band;
+    const speciesHint = season.speciesHint;
     let frostAlert = { active: false, updatedAt: new Date().toISOString() };
 
     if (data.hourly?.temperature_2m) {
@@ -354,7 +400,7 @@ export default async function handler(req) {
         frostCloudless = false,
         frostDewPoint = null;
       for (let i = 0; i < apparentTemps.length; i++) {
-        if (new Date(times[i]).getTime() < nowMs) continue;
+        if (times[i] < nowLocal) continue;
         const apparentTemp = apparentTemps[i];
         const dewPoint = dewPoints[i] ?? null;
         const cloudCover = cloudCovers[i] ?? 100;
@@ -387,7 +433,7 @@ export default async function handler(req) {
         const tempRounded = Math.round(worstApparent);
         const fullMessage = `${prefix}: ${tempRounded}°C (perceput) pe ${frostDate} la ~${frostHourStr}${cerinaSen}${dewMsg} Protejeaza pomii sensibili (${speciesHint})!`;
         // Audit #9: mesaj scurt pt notificare mobila (~100 chars vizibili)
-        const shortTarget = isSevereWinter ? "rodiu/kaki" : "piersic/cais";
+        const shortTarget = season.shortTarget;
         const shortMessage = `Inghet ${tempRounded}°C ${frostDate} ${frostHourStr} — protejeaza ${shortTarget}`;
         frostAlert = {
           active: true,
@@ -503,7 +549,7 @@ export default async function handler(req) {
       const hCodes = data.hourly.weather_code;
       const hTimes = data.hourly.time;
       for (let i = 0; i < hCodes.length; i++) {
-        if (new Date(hTimes[i]).getTime() < nowMs) continue;
+        if (hTimes[i] < nowLocal) continue;
         if (hCodes[i] === 96 || hCodes[i] === 99) {
           const hailDate = hTimes[i].split("T")[0];
           const hailHourStr = hTimes[i].split("T")[1]?.slice(0, 5) || "";
@@ -530,7 +576,7 @@ export default async function handler(req) {
       let maxGust = 0,
         gustTime = "";
       for (let i = 0; i < gusts.length; i++) {
-        if (new Date(hTimes[i]).getTime() < nowMs) continue;
+        if (hTimes[i] < nowLocal) continue;
         if ((gusts[i] ?? 0) > maxGust) {
           maxGust = gusts[i];
           gustTime = hTimes[i];
@@ -599,7 +645,7 @@ export default async function handler(req) {
               const temps =
                 mmData.hourly?.[`apparent_temperature_${model}`] || [];
               for (let i = 0; i < temps.length; i++) {
-                if (new Date(mmTimes[i]).getTime() < nowMs) continue;
+                if (mmTimes[i] < nowLocal) continue;
                 if (temps[i] < frostThresholdDynamic) {
                   modelsFrost++;
                   break;
@@ -717,7 +763,7 @@ export default async function handler(req) {
       const swN = Math.min(48, swTimes.length);
       let goodHours = [];
       for (let i = 0; i < swN; i++) {
-        if (new Date(swTimes[i]).getTime() < nowMs) continue;
+        if (swTimes[i] < nowLocal) continue;
         const ok =
           (data.hourly.wind_speed_10m?.[i] ?? 99) < 15 &&
           (data.hourly.temperature_2m?.[i] ?? -99) >= 10 &&
