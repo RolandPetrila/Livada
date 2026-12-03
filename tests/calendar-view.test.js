@@ -191,7 +191,7 @@ describe("legatura cu pagina", () => {
     expect(cod).not.toContain("toISOString");
   });
   it("preferinta de vedere e validata (CAL_VIEWS) inainte de folosire", () => {
-    expect(APP).toMatch(/CAL_VIEWS\.indexOf\(v\) !== -1 \? v : "month"/);
+    expect(APP).toMatch(/CAL_VIEWS\.indexOf\(v\) !== -1 \? v : "week"/); // implicit Saptamana
     expect(APP).toMatch(/function setCalView\(view, persist\) \{\n\s+if \(CAL_VIEWS\.indexOf\(view\) === -1\) return;/);
   });
   it("doar comutatorul salveaza vederea; atingerea unei zile deschide Zi fara s-o salveze", () => {

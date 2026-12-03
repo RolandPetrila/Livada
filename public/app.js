@@ -1584,9 +1584,10 @@ function calTypeLabel(t) {
 var calView = (function () {
   try {
     var v = localStorage.getItem("livada-cal-view");
-    return CAL_VIEWS.indexOf(v) !== -1 ? v : "month";
+    // implicit Saptamana (gandita pentru 360 px); Luna ramane la o atingere, alegerea din comutator se pastreaza
+    return CAL_VIEWS.indexOf(v) !== -1 ? v : "week";
   } catch (e) {
-    return "month";
+    return "week";
   }
 })();
 var calRefDate = new Date();

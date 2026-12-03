@@ -325,11 +325,11 @@ def genereaza_fragmente(root, doar_verifica=False):
 
 # ---------- AU-3-2: sectiunile A–H din index.html generate din content/*.md ----------
 # Tab-urile ale caror A–H vin din generator (`--ah` le rescrie, `--verifica` le compara).
-# Celelalte 9 specii au A–H scris direct in index.html, ~95% identic cu MD (audit 2026-12) — nu se ating.
-# zmeur-galben: tab si MD de aceeasi lungime dar ~22% diferite → ramane manual pana la o decizie.
+# Celelalte 8 specii au A–H scris direct in index.html, ~95% identic cu MD (audit 2026-12) — nu se ating.
+# zmeur-galben (AU-3-5): A–G identice cu MD; H diferea (tab 04-05 vs MD 04-07) → H unificat in MD, apoi generat.
 AH_GENERATE = [
     'migdal', 'par-clapp', 'par-williams', 'par-hosui', 'par-napoca',
-    'mar-florina', 'mar-golden', 'zmeur', 'mur', 'afin', 'alun',
+    'mar-florina', 'mar-golden', 'zmeur', 'zmeur-galben', 'mur', 'afin', 'alun',
 ]
 LITERE_AH = 'ABCDEFGH'
 _TAB_RE = re.compile(r'<div class="tab-content" id="([^"]+)">')
