@@ -27,10 +27,10 @@ describe("autoBackupToDelete", () => {
     const keys = ["2027-01-02", "2026-12-30", "2027-01-01", "2026-12-31"];
     expect([...autoBackupToDelete(keys, 2)].sort()).toEqual(["2026-12-30", "2026-12-31"]);
   });
-  it("slotul „inainte de restaurare” nu se sterge niciodata", () => {
-    expect(autoBackupToDelete([...zile(9), AUTO_BACKUP_PRE_RESTORE], 7)).not.toContain(
-      AUTO_BACKUP_PRE_RESTORE,
-    );
+  it("sloturile „inainte de restaurare” si „ultima” nu se sterg niciodata", () => {
+    const del = autoBackupToDelete([...zile(9), AUTO_BACKUP_PRE_RESTORE, ctx.AUTO_BACKUP_LATEST], 7);
+    expect(del).not.toContain(AUTO_BACKUP_PRE_RESTORE);
+    expect(del).not.toContain("ultima");
   });
   it("sub limita → nimic de sters", () => {
     expect(autoBackupToDelete(zile(3), 7)).toHaveLength(0);
@@ -58,9 +58,10 @@ describe("legatura cu aplicatia", () => {
     expect(HTML).toContain('onclick="showAutoBackups()"');
     expect(HTML).toContain('id="autoBackupList"');
   });
-  it("copia foloseste aceleasi chei ca backup-ul manual (collectBackup)", () => {
+  it("copia foloseste aceleasi chei ca backup-ul manual; copia zilei nu se suprascrie (merge in „ultima”)", () => {
     const fn = APP.match(/function saveAutoBackup\(key\) \{[\s\S]*?\n\}/)[0];
     expect(fn).toContain("collectBackup(localStorage)");
+    expect(fn).toMatch(/exists \? AUTO_BACKUP_LATEST : today/);
   });
   it("restaurarea (fisier sau copie) salveaza intai starea curenta in slotul pre-restaurare", () => {
     const fn = APP.match(/function applyRestore\(data, sursa\) \{[\s\S]*?\n\}/)[0];

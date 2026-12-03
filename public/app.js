@@ -5404,6 +5404,57 @@ async function syncDeleteJournal(id) {
     return false;
   }
 }
+// Restaurare: id-urile restaurate ies din coada de stergeri si se trimit cu ?restore=1 la
+// urmatoarea sincronizare (serverul le scoate tombstone-urile).
+function markJournalRestored(entries) {
+  var ids = (entries || [])
+    .map(function (e) {
+      return e && e.id;
+    })
+    .filter(function (id) {
+      return typeof id === "number";
+    });
+  var set = {};
+  ids.forEach(function (id) {
+    set[id] = true;
+  });
+  _savePendingJournalDeletes(
+    _pendingJournalDeletes().filter(function (id) {
+      return !set[id];
+    }),
+  );
+  try {
+    localStorage.setItem("livada-journal-restored", JSON.stringify(ids));
+  } catch (e) {}
+}
+async function flushJournalRestore() {
+  var ids;
+  try {
+    ids = JSON.parse(localStorage.getItem("livada-journal-restored") || "[]");
+  } catch (e) {
+    ids = [];
+  }
+  if (!Array.isArray(ids) || !ids.length) return;
+  var want = {};
+  ids.forEach(function (id) {
+    want[id] = true;
+  });
+  var entries = getJurnalEntries().filter(function (e) {
+    return e && want[e.id];
+  });
+  var batches = journalBatches(entries, JOURNAL_POST_MAX);
+  for (var i = 0; i < batches.length; i++) {
+    var res = await authFetch("/api/journal?restore=1", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batches[i]),
+    });
+    if (!res.ok) throw new Error("restore sync " + res.status);
+  }
+  try {
+    localStorage.removeItem("livada-journal-restored");
+  } catch (e) {}
+}
 async function flushJournalDeletes() {
   var list = _pendingJournalDeletes();
   for (var i = 0; i < list.length; i++) await syncDeleteJournal(list[i]);
@@ -5427,6 +5478,7 @@ async function syncJournal(retryCount) {
     // peste ~324 intrari).
     // V3-E7: intai stergerile ramase in coada, apoi citirea (cu lista stergerilor de pe server)
     await flushJournalDeletes();
+    await flushJournalRestore();
     var pullRes = await authFetch("/api/journal?deleted=1");
     if (!pullRes.ok) {
       // 429 = rate limit — NU reincerca (agraveaza problema)
@@ -7218,6 +7270,11 @@ function applyRestore(data, sursa) {
         failed.push(k); // de ex. memoria telefonului plina (QuotaExceeded)
       }
     });
+    // V3-E7 × V3-E8: intrarile din jurnalul restaurat trebuie sa castige in fata stergerilor
+    // (altfel la prima sincronizare tombstone-urile le-ar sterge din nou)
+    if (keys.indexOf("livada-jurnal") !== -1 && typeof markJournalRestored === "function") {
+      markJournalRestored(getJurnalEntries());
+    }
     // Datele curente sunt exact cele din fisier → exista backup pentru ele
     try {
       localStorage.setItem("livada-last-backup", String(Date.now()));
@@ -7254,6 +7311,9 @@ function applyRestore(data, sursa) {
 // AUTO-BACKUP:start
 var AUTO_BACKUP_KEEP = 7;
 var AUTO_BACKUP_PRE_RESTORE = "inainte-de-restaurare";
+// Copia zilei = PRIMA stare a zilei (nu se mai suprascrie), ca o greseala facuta azi sa poata fi
+// reparata; starea cea mai recenta sta separat in slotul „ultima”.
+var AUTO_BACKUP_LATEST = "ultima";
 // Cheile de sters: zilele (YYYY-MM-DD) mai vechi decat ultimele `keep`; slotul pre-restaurare ramane.
 function autoBackupToDelete(keys, keep) {
   var days = keys
@@ -7319,12 +7379,22 @@ function _backupTx(mode, fn) {
 }
 // Salveaza starea curenta sub `key` (implicit ziua de azi) si sterge zilele vechi. Nu arunca.
 function saveAutoBackup(key) {
-  var k = key || todayLocal();
   var data = collectBackup(localStorage);
   if (!Object.keys(data).length) return Promise.resolve(false);
-  return _backupTx("readwrite", function (store) {
-    store.put({ key: k, savedAt: Date.now(), data: data });
-  })
+  var today = todayLocal();
+  return (key
+    ? Promise.resolve(key)
+    : _backupTx("readonly", function (store) {
+        return store.getKey(today);
+      }).then(function (exists) {
+        return exists ? AUTO_BACKUP_LATEST : today;
+      })
+  )
+    .then(function (k) {
+      return _backupTx("readwrite", function (store) {
+        store.put({ key: k, savedAt: Date.now(), data: data });
+      });
+    })
     .then(function () {
       return _backupTx("readonly", function (store) {
         return store.getAllKeys();
@@ -7382,7 +7452,7 @@ function showAutoBackups() {
       el.innerHTML =
         '<p style="color:var(--text-dim);font-size:0.85rem;margin:0 0 8px;">Copii automate pe acest telefon (ultimele ' +
         AUTO_BACKUP_KEEP +
-        " zile). Dacă ștergi datele browserului dispar și ele — pentru siguranță păstrează și „Backup date” în fișier.</p>" +
+        " zile: prima stare a fiecărei zile + ultima salvare). Dacă ștergi datele browserului dispar și ele — pentru siguranță păstrează și „Backup date” în fișier.</p>" +
         rows
           .map(function (r) {
             var s = autoBackupSummary(r.data);
@@ -7390,9 +7460,11 @@ function showAutoBackups() {
             var label =
               r.key === AUTO_BACKUP_PRE_RESTORE
                 ? "Înainte de ultima restaurare"
-                : r.key === todayLocal()
-                  ? "Azi"
-                  : r.key.split("-").reverse().join(".");
+                : r.key === AUTO_BACKUP_LATEST
+                  ? "Ultima salvare"
+                  : r.key === todayLocal()
+                    ? "Azi, prima copie"
+                    : r.key.split("-").reverse().join(".") + ", prima copie";
             return (
               '<div class="auto-backup-row"><div><strong>' +
               escapeHtml(label) +

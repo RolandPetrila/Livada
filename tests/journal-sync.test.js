@@ -285,4 +285,24 @@ describe("stergeri sincronizate (V3-E7)", () => {
     expect(nou.entries.map((e) => e.id)).toEqual([6]);
     expect(Array.isArray(await get("http://test/api/journal"))).toBe(true);
   });
+
+  it("restaurare din backup dupa o stergere gresita: intrarea revine si ramane (V3-E7 × V3-E8)", async () => {
+    store.set("livada:journal", [5, 6].map((i) => normalizeazaIntrare(entry(i))));
+    const a = loadSync([entry(6)]);
+    a.ctx.queueJournalDelete(5);
+    await a.ctx.syncJournal(); // stergerea ajunge pe server (tombstone)
+    expect(store.get("livada:journal").map((e) => e.id)).toEqual([6]);
+    // restaurare: jurnalul local revine la [6, 5] si se marcheaza restaurat
+    a.storage.setItem("livada-jurnal", JSON.stringify([entry(6), entry(5)]));
+    a.ctx.markJournalRestored(a.ctx.getJurnalEntries());
+    await a.ctx.syncJournal();
+    expect(a.ctx.jSyncStatus).toBe("synced");
+    expect(a.local().map((e) => e.id)).toEqual([6, 5]);
+    expect(store.get("livada:journal").map((e) => e.id)).toEqual([6, 5]);
+    expect(a.storage.getItem("livada-journal-restored")).toBeNull();
+    // si un alt telefon nu o mai sterge
+    const b = loadSync([entry(6), entry(5)]);
+    await b.ctx.syncJournal();
+    expect(b.local().map((e) => e.id)).toEqual([6, 5]);
+  });
 });
