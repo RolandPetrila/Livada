@@ -6,6 +6,7 @@ const { mockKv, mockFromEnv, mockSend, mockSetVapid } = vi.hoisted(() => {
   const mockKv = {
     get: vi.fn(),
     set: vi.fn(),
+    del: vi.fn(),
     smembers: vi.fn(),
     srem: vi.fn(),
   };
@@ -73,7 +74,8 @@ describe("push-broadcast API route", () => {
     vi.clearAllMocks();
     mockFromEnv.mockReturnValue(mockKv);
     mockKv.get.mockResolvedValue(null); // nimic trimis azi
-    mockKv.set.mockResolvedValue("OK");
+    mockKv.set.mockResolvedValue("OK"); // SET NX reusit = alerta netrimisa azi
+    mockKv.del.mockResolvedValue(1);
     // forma reala: in Redis e string-ul JSON, biblioteca intoarce obiectul (AU-11-1)
     mockKv.smembers.mockResolvedValue(upstash([JSON.stringify(sub)]));
     mockKv.srem.mockResolvedValue(1);
@@ -133,7 +135,7 @@ describe("push-broadcast API route", () => {
   });
 
   it("skips alert already sent today (dedup 24h)", async () => {
-    mockKv.get.mockResolvedValue(1); // wasSentToday → true
+    mockKv.set.mockResolvedValue(null); // SET NX esuat = deja trimisa azi
     const res = makeRes();
     await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
     expect(res.statusCode).toBe(200);
@@ -195,5 +197,36 @@ describe("push-broadcast API route", () => {
     await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
     expect(mockSend.mock.calls[0][0]).toEqual(sub2);
     expect(mockKv.srem).toHaveBeenCalledWith("livada:push-subs", JSON.stringify(sub2));
+  });
+
+  // AU-8-3: marcajul de 24 h se pune atomic (NX) si se elibereaza daca alerta n-a ajuns la nimeni
+  it("rezerva alerta cu SET NX (24 h)", async () => {
+    const res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(mockKv.set).toHaveBeenCalledWith("livada:push-sent:frost:2026-06-24", 1, { nx: true, ex: 86400 });
+    expect(mockKv.del).not.toHaveBeenCalled();
+  });
+  it("0 abonati → marcajul se sterge (alerta se poate trimite la urmatoarea rulare)", async () => {
+    mockKv.smembers.mockResolvedValue([]);
+    const res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(mockKv.del).toHaveBeenCalledWith("livada:push-sent:frost:2026-06-24");
+  });
+  it("toate trimiterile esuate → marcajul se sterge; una reusita → ramane", async () => {
+    mockSend.mockRejectedValueOnce({ statusCode: 500 });
+    let res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(res.body.sent).toBe(0);
+    expect(mockKv.del).toHaveBeenCalledWith("livada:push-sent:frost:2026-06-24");
+
+    vi.clearAllMocks();
+    mockKv.set.mockResolvedValue("OK");
+    const sub2 = { endpoint: "https://push.example.com/y", keys: { auth: "b", p256dh: "q" } };
+    mockKv.smembers.mockResolvedValue([sub, sub2]);
+    mockSend.mockRejectedValueOnce({ statusCode: 500 }).mockResolvedValueOnce({});
+    res = makeRes();
+    await handler(fakeReq("POST", { body: { alerts: [alert] } }), res);
+    expect(res.body.sent).toBe(1);
+    expect(mockKv.del).not.toHaveBeenCalled();
   });
 });
