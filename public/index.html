@@ -807,6 +807,45 @@
         color: var(--text-dim);
         font-size: 0.8rem;
       }
+      /* V4-I4: istoricul diagnosticelor */
+      .diag-history:not(:empty) {
+        margin-top: 16px;
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+      }
+      .diag-history-title {
+        font-size: 0.95rem;
+        margin: 0 0 8px;
+      }
+      .diag-history-item {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 10px;
+        margin-bottom: 6px;
+        font-size: 0.85rem;
+        overflow-wrap: anywhere;
+      }
+      .diag-history-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text-dim);
+        font-size: 0.8rem;
+      }
+      .diag-history-del {
+        margin-left: auto;
+        min-width: 44px;
+        min-height: 44px;
+        background: transparent;
+        border: none;
+        color: var(--text-dim);
+        cursor: pointer;
+      }
+      .diag-history-more {
+        color: var(--text-dim);
+        font-size: 0.8rem;
+      }
       /* V3-N13: alertele personale */
       .alert-rules-form:not(:empty) {
         margin-top: 12px;
@@ -28166,6 +28205,7 @@ BAZA         &larr; 4-6 lujeri noi pastrati
               </button>
             </div>
           </div>
+          <div id="diagHistory" class="diag-history"></div>
         </div>
       </div>
     </div>

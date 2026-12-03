@@ -4044,7 +4044,108 @@ function openDiagnoseModal() {
   if (_dt && typeof fillTreePicker === "function")
     fillTreePicker(_dt, activeSpeciesId);
   renderAiStatusPanel("diagnose", "diagModalBody", "afterbegin");
+  renderDiagHistory(activeSpeciesId);
   openModal("diagnose");
+}
+
+// ====== V4-I4: ISTORICUL DIAGNOSTICELOR (pe specie si pom) ======
+// Fiecare diagnostic reusit din fereastra speciei se salveaza local (data, pom, model, rezumatul
+// primelor randuri) — fara poze (spatiu). Apare sub diagnostic si intra in contextul 💬 AI.
+// DIAG-HISTORY:start
+var DIAG_HISTORY_MAX = 100;
+function diagSummary(text) {
+  var t = String(text || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.length > 280 ? t.slice(0, 277).replace(/\s+\S*$/, "") + "…" : t;
+}
+function addDiagHistory(list, entry, max) {
+  var out = [entry].concat(Array.isArray(list) ? list : []);
+  return out.slice(0, max || DIAG_HISTORY_MAX);
+}
+function diagHistoryFor(list, speciesId) {
+  return (Array.isArray(list) ? list : []).filter(function (e) {
+    return e && e.speciesId === speciesId;
+  });
+}
+// DIAG-HISTORY:end
+function getDiagHistory() {
+  try {
+    var v = JSON.parse(localStorage.getItem("livada-diag-history") || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+function recordDiagnosis(d) {
+  var summary = diagSummary(d.text);
+  if (!summary) return;
+  var entry = {
+    id: Date.now(),
+    date: todayLocal(),
+    speciesId: d.speciesId,
+    treeId: d.treeId || "",
+    model: String(d.model || "").slice(0, 60),
+    photos: d.photos || 1,
+    summary: summary,
+  };
+  try {
+    localStorage.setItem(
+      "livada-diag-history",
+      JSON.stringify(addDiagHistory(getDiagHistory(), entry, DIAG_HISTORY_MAX)),
+    );
+  } catch (e) {
+    return;
+  }
+  renderDiagHistory(d.speciesId);
+}
+function deleteDiagHistory(id) {
+  var list = getDiagHistory().filter(function (e) {
+    return String(e.id) !== String(id);
+  });
+  try {
+    localStorage.setItem("livada-diag-history", JSON.stringify(list));
+  } catch (e) {}
+  renderDiagHistory(activeSpeciesId);
+}
+function renderDiagHistory(speciesId) {
+  var el = document.getElementById("diagHistory");
+  if (!el) return;
+  var items = diagHistoryFor(getDiagHistory(), speciesId);
+  if (!items.length) {
+    el.innerHTML = "";
+    return;
+  }
+  var trees = {};
+  getTrees().forEach(function (t) {
+    trees[t.id] = t.label || t.id;
+  });
+  el.innerHTML =
+    '<h3 class="diag-history-title">📋 Diagnostice anterioare — ' +
+    escapeHtml(SPECIES[speciesId] || speciesId) +
+    " (" +
+    items.length +
+    ")</h3>" +
+    items
+      .slice(0, 10)
+      .map(function (e) {
+        return (
+          '<div class="diag-history-item"><div class="diag-history-meta">' +
+          escapeHtml(String(e.date || "").split("-").reverse().join(".")) +
+          (e.treeId ? " · " + escapeHtml(trees[e.treeId] || e.treeId) : "") +
+          " · " +
+          escapeHtml(e.model || "") +
+          '<button class="diag-history-del" aria-label="Șterge din istoric" onclick="deleteDiagHistory(\'' +
+          escapeHtml(String(e.id)) +
+          "')\">✕</button></div><div>" +
+          escapeHtml(e.summary || "") +
+          "</div></div>"
+        );
+      })
+      .join("") +
+    (items.length > 10
+      ? '<p class="diag-history-more">+ încă ' + (items.length - 10) + " mai vechi (în backup)</p>"
+      : "");
 }
 // Comprimare robusta pentru diagnoza — foloseste toDataURL (synchronous, functioneaza pe orice browser/telefon)
 // Reduce dimensiunea si calitatea pana cand fisierul incape sub limita
@@ -4277,6 +4378,19 @@ async function runDiagnose(_legacyInput, species, prefix) {
         !!data._fallback,
         Date.now() - _t0Diag,
       );
+      // V4-I4: diagnosticul din fereastra speciei intra automat in istoricul speciei/pomului
+      if (prefix === "diag" && activeSpeciesId) {
+        var _tmp = document.createElement("div");
+        _tmp.innerHTML = sanitizeAI(data.diagnosis || "");
+        var _treeSel = g("diagTree");
+        recordDiagnosis({
+          speciesId: activeSpeciesId,
+          treeId: (_treeSel && _treeSel.value) || "",
+          model: _diagModel,
+          photos: slot.length,
+          text: _tmp.textContent || "",
+        });
+      }
     }
     resultEl.style.display = "block";
     g(prefix + "CopyRow").style.display = copyRowDisplay;
@@ -6763,6 +6877,7 @@ var BACKUP_KEYS = [
   "livada-stoc-produse", // stocul de produse
   "livada:tank-volume", // volumul pulverizatorului
   "livada-alert-rules", // pragurile alertelor personale (V3-N13)
+  "livada-diag-history", // istoricul diagnosticelor foto (V4-I4)
   "livada-theme", // setari
   "livada-text-large",
   "livada-notif-disabled",
