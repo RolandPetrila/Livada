@@ -22,7 +22,7 @@ vi.mock("../api/_auth.js", () => ({
   rateLimit: vi.fn(async () => null),
 }));
 
-import handler from "../api/journal.js";
+import handler, { journalKeys, adaugaTombstones } from "../api/journal.js";
 
 function fakeReq(method, opts = {}) {
   const rawText =
@@ -349,5 +349,27 @@ describe("journal API route", () => {
     const res = await handler(fakeReq("GET"));
     expect(res.status).toBe(503);
     expect((await res.json()).error).toMatch(/stocare indisponibil/i);
+  });
+});
+
+// V3-E7 + izolarea pe mediu (ca Marcajele, ADR 023)
+describe("chei pe mediu si tombstone-uri", () => {
+  it("preview/development scriu in :preview; productia (si mediul necunoscut) in cheia reala", () => {
+    expect(journalKeys("production").data).toBe("livada:journal");
+    expect(journalKeys(undefined).data).toBe("livada:journal");
+    expect(journalKeys("preview")).toEqual({
+      data: "livada:journal:preview",
+      tomb: "livada:journal:preview:tombstones",
+      bak: "livada:journal:preview:bak:",
+      lastUpdate: "livada:journal:preview:last-update",
+    });
+    expect(journalKeys("development").data).toBe("livada:journal:preview");
+  });
+  it("plafon 2000: se pastreaza cele mai recente stergeri", () => {
+    let t = {};
+    for (let i = 0; i < 2005; i++) t = adaugaTombstones(t, [i], 1000 + i);
+    expect(Object.keys(t)).toHaveLength(2000);
+    expect("0" in t).toBe(false);
+    expect("2004" in t).toBe(true);
   });
 });

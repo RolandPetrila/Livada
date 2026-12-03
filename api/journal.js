@@ -5,9 +5,22 @@ import { withTimeout } from "./_timeout.js";
 // Edge Runtime: raspunsul e trimis imediat, fetch-ul Redis background e abandonat
 export const config = { runtime: "edge" };
 
-const KEY = "livada:journal";
-const BACKUP_PREFIX = "livada:journal:bak:";
+// Chei separate pe mediu (ca la Marcaje, ADR 023): preview / development scriu in `…:preview`,
+// ca un test pe un deploy de preview sa nu ajunga in jurnalul familiei. Mediu necunoscut
+// (VERCEL_ENV lipsa — doar in testele unitare) = productie, ca inainte.
+export function journalKeys(env = process.env.VERCEL_ENV) {
+  const base = env === "preview" || env === "development" ? "livada:journal:preview" : "livada:journal";
+  return {
+    data: base,
+    tomb: base + ":tombstones",
+    bak: base + ":bak:",
+    lastUpdate: base + ":last-update",
+  };
+}
 const BACKUP_TTL_S = 7 * 24 * 3600;
+// V3-E7: id-urile sterse („tombstone”) — un telefon care nu stie inca de stergere (sau ruleaza
+// app.js vechi) nu mai poate readuce intrarea: POST le ignora in tacere (200, fara eroare).
+const TOMB_MAX = 2000;
 
 // Tipurile produse de aplicatie (select jurnal, adaugare rapida, import CSV, intrari vechi).
 // Orice alt tip devine „altele” — previne XSS stocat prin `type` (AU-9-1) fara sa piarda intrarea.
@@ -57,19 +70,44 @@ export function normalizeazaIntrare(e) {
 
 // Citire stricta: eroare/timeout → arunca (NU se trateaza ca „jurnal gol”).
 // Inainte, un timeout la citire era tratat ca [] si urma o scriere care suprascria jurnalul (AU-6-2).
-async function citesteStrict(kv) {
-  const v = await withTimeout(kv.get(KEY), 5000);
+async function citesteStrict(kv, K) {
+  const v = await withTimeout(kv.get(K.data), 5000);
   if (v === null || v === undefined) return [];
   if (!Array.isArray(v)) throw new Error("Format jurnal neasteptat in Redis");
   return v;
 }
 
+// { "<id>": deletedAt } — citire tolerant: o eroare inseamna „fara tombstone-uri” (cel mult o
+// intrare stearsa poate reveni, dar jurnalul nu se blocheaza).
+async function citesteTombstones(kv, K) {
+  try {
+    const v = await withTimeout(kv.get(K.tomb), 5000);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+// Adauga id-uri sterse; peste TOMB_MAX se pastreaza cele mai recente.
+export function adaugaTombstones(tomb, ids, now = Date.now()) {
+  const out = { ...(tomb || {}) };
+  for (const id of ids) out[String(id)] = now;
+  const keys = Object.keys(out);
+  if (keys.length > TOMB_MAX) {
+    keys
+      .sort((a, b) => out[a] - out[b])
+      .slice(0, keys.length - TOMB_MAX)
+      .forEach((k) => delete out[k]);
+  }
+  return out;
+}
+
 // Copie zilnica a starii de dinainte de prima scriere a zilei (pastrata 7 zile).
-function backupZilnic(kv, stored) {
+function backupZilnic(kv, K, stored) {
   if (!stored.length) return Promise.resolve();
   const zi = new Date().toISOString().slice(0, 10);
   return withTimeout(
-    kv.set(BACKUP_PREFIX + zi, stored, { ex: BACKUP_TTL_S, nx: true }),
+    kv.set(K.bak + zi, stored, { ex: BACKUP_TTL_S, nx: true }),
     5000,
   ).catch(() => {});
 }
@@ -93,6 +131,7 @@ export default async function handler(req) {
   if (limitErr) return limitErr;
 
   const hdrs = corsHeaders(req);
+  const K = journalKeys();
 
   try {
     const kv = Redis.fromEnv();
@@ -101,10 +140,22 @@ export default async function handler(req) {
       // Citire esuata → 503 (clientul pastreaza jurnalul local si reincearca), nu „[]”.
       let entries;
       try {
-        entries = await citesteStrict(kv);
+        entries = await citesteStrict(kv, K);
       } catch (e) {
         console.error("API journal GET read failed:", e?.message);
         return indisponibil(hdrs);
+      }
+      // V3-E7: clientii noi cer si lista stergerilor (?deleted=1); cei vechi primesc tot lista simpla
+      let wantDeleted = false;
+      try {
+        wantDeleted = new URL(req.url, "http://x").searchParams.get("deleted") === "1";
+      } catch {}
+      if (wantDeleted) {
+        const tomb = await citesteTombstones(kv, K);
+        return Response.json(
+          { entries, deleted: Object.keys(tomb).map(Number).filter(Number.isFinite) },
+          { headers: hdrs },
+        );
       }
       return Response.json(entries, { headers: hdrs });
     }
@@ -128,12 +179,15 @@ export default async function handler(req) {
       }
       let stored;
       try {
-        stored = await citesteStrict(kv);
+        stored = await citesteStrict(kv, K);
       } catch (e) {
         console.error("API journal POST read failed — nu scriu:", e?.message);
         return indisponibil(hdrs);
       }
-      const incoming = Array.isArray(body) ? body : [body];
+      const tomb = await citesteTombstones(kv, K);
+      const incoming = (Array.isArray(body) ? body : [body]).filter(
+        (e) => !(e && typeof e === "object" && String(e.id) in tomb),
+      );
 
       const map = new Map();
       for (const e of stored) {
@@ -146,11 +200,11 @@ export default async function handler(req) {
       }
       const merged = [...map.values()].sort((a, b) => b.id - a.id);
 
-      await backupZilnic(kv, stored);
+      await backupZilnic(kv, K, stored);
       // Batch Redis writes: 1 RTT instead of 2
       await Promise.all([
-        withTimeout(kv.set(KEY, merged), 5000),
-        withTimeout(kv.set("livada:journal:last-update", Date.now()), 5000),
+        withTimeout(kv.set(K.data, merged), 5000),
+        withTimeout(kv.set(K.lastUpdate, Date.now()), 5000),
       ]);
       return Response.json(
         { ok: true, count: merged.length },
@@ -177,11 +231,14 @@ export default async function handler(req) {
       }
       let stored;
       try {
-        stored = await citesteStrict(kv);
+        stored = await citesteStrict(kv, K);
       } catch (e) {
         console.error("API journal DELETE read failed — nu scriu:", e?.message);
         return indisponibil(hdrs);
       }
+      // tombstone-ul se scrie si cand intrarea nu (mai) e pe server: un alt telefon o poate avea
+      const tomb = await citesteTombstones(kv, K);
+      await withTimeout(kv.set(K.tomb, adaugaTombstones(tomb, [id])), 5000);
       const filtered = stored.filter((e) => e.id !== id);
       if (filtered.length === stored.length) {
         return Response.json(
@@ -189,9 +246,9 @@ export default async function handler(req) {
           { headers: hdrs },
         );
       }
-      await backupZilnic(kv, stored);
-      await withTimeout(kv.set(KEY, filtered), 5000);
-      kv.set("livada:journal:last-update", Date.now()).catch(() => {});
+      await backupZilnic(kv, K, stored);
+      await withTimeout(kv.set(K.data, filtered), 5000);
+      kv.set(K.lastUpdate, Date.now()).catch(() => {});
       return Response.json(
         { ok: true, count: filtered.length },
         { headers: hdrs },

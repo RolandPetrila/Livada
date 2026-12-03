@@ -65,6 +65,7 @@ function loadSync(localEntries) {
       requests.push({ method, size: body.length });
       return handler({
         method,
+        url: "http://test" + url,
         headers: { get: () => null },
         text: async () => body,
         json: async () => JSON.parse(body),
@@ -203,5 +204,73 @@ describe("syncJournal real ↔ api/journal.js real", () => {
     expect(posts(s.requests)).toHaveLength(0);
     expect(s.ctx.jSyncStatus).toBe("retrying");
     expect(s.local()).toHaveLength(1);
+  });
+});
+
+// V3-E7 — stergeri care raman sterse (tombstone pe server + coada locala de stergeri)
+describe("stergeri sincronizate (V3-E7)", () => {
+  const del = (id) =>
+    handler({
+      method: "DELETE",
+      url: "http://test/api/journal",
+      headers: { get: () => null },
+      json: async () => ({ id }),
+      text: async () => JSON.stringify({ id }),
+    });
+  const postRaw = (list) =>
+    handler({
+      method: "POST",
+      url: "http://test/api/journal",
+      headers: { get: () => null },
+      text: async () => JSON.stringify(list),
+      json: async () => list,
+    });
+
+  it("telefon A sterge; telefonul B (aplicatie veche, trimite tot) NU readuce intrarea", async () => {
+    store.set("livada:journal", [5, 6].map((i) => normalizeazaIntrare(entry(i))));
+    expect((await del(5)).status).toBe(200);
+    expect(store.get("livada:journal").map((e) => e.id)).toEqual([6]);
+    const r = await postRaw([entry(5), entry(6), entry(7)]); // app.js vechi: fara stiinta de stergeri
+    expect(r.status).toBe(200);
+    expect(store.get("livada:journal").map((e) => e.id)).toEqual([7, 6]);
+  });
+
+  it("telefonul B cu aplicatia noua: intrarea stearsa dispare si local, nu se retrimite", async () => {
+    store.set("livada:journal", [5, 6].map((i) => normalizeazaIntrare(entry(i))));
+    await del(5);
+    const b = loadSync([entry(6), entry(5)]);
+    await b.ctx.syncJournal();
+    expect(b.ctx.jSyncStatus).toBe("synced");
+    expect(b.local().map((e) => e.id)).toEqual([6]);
+    expect(posts(b.requests)).toHaveLength(0);
+  });
+
+  it("stergere facuta offline → in coada; la sincronizare pleaca intai DELETE, apoi nu revine", async () => {
+    store.set("livada:journal", [5, 6].map((i) => normalizeazaIntrare(entry(i))));
+    const a = loadSync([entry(6)]); // 5 sters local cat timp era offline
+    a.ctx.queueJournalDelete(5);
+    expect(a.storage.getItem("livada-journal-pending-deletes")).toBe("[5]");
+    await a.ctx.syncJournal();
+    expect(a.requests[0].method).toBe("DELETE");
+    expect(a.local().map((e) => e.id)).toEqual([6]);
+    expect(store.get("livada:journal").map((e) => e.id)).toEqual([6]);
+    expect(a.storage.getItem("livada-journal-pending-deletes")).toBeNull();
+  });
+
+  it("intrari vechi fara timestamp: stergerea merge dupa id", async () => {
+    store.set("livada:journal", [{ id: 11, date: "2026-01-01", type: "tundere", note: "vechi" }]);
+    await del(11);
+    await postRaw([{ id: 11, date: "2026-01-01", type: "tundere", note: "vechi" }]);
+    expect(store.get("livada:journal")).toEqual([]);
+  });
+
+  it("GET ?deleted=1 da {entries, deleted}; GET simplu ramane lista (clientii vechi)", async () => {
+    store.set("livada:journal", [normalizeazaIntrare(entry(6))]);
+    await del(5);
+    const get = (url) => handler({ method: "GET", url, headers: { get: () => null } }).then((r) => r.json());
+    const nou = await get("http://test/api/journal?deleted=1");
+    expect(nou.deleted).toEqual([5]);
+    expect(nou.entries.map((e) => e.id)).toEqual([6]);
+    expect(Array.isArray(await get("http://test/api/journal"))).toBe(true);
   });
 });
