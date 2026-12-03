@@ -12,7 +12,9 @@ export function journalKeys(env = process.env.VERCEL_ENV) {
   const base = env === "preview" || env === "development" ? "livada:journal:preview" : "livada:journal";
   return {
     data: base,
-    tomb: base + ":tombstones",
+    // HASH id → deletedAt (HSET atomic: doua stergeri simultane nu se pierd una pe alta,
+    // cum se intampla cu citeste-modifica-scrie pe un JSON)
+    tomb: base + ":deleted",
     bak: base + ":bak:",
     lastUpdate: base + ":last-update",
   };
@@ -81,25 +83,28 @@ async function citesteStrict(kv, K) {
 // intrare stearsa poate reveni, dar jurnalul nu se blocheaza).
 async function citesteTombstones(kv, K) {
   try {
-    const v = await withTimeout(kv.get(K.tomb), 5000);
+    const v = await withTimeout(kv.hgetall(K.tomb), 5000);
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
   } catch {
     return {};
   }
 }
 
-// Adauga id-uri sterse; peste TOMB_MAX se pastreaza cele mai recente.
-export function adaugaTombstones(tomb, ids, now = Date.now()) {
-  const out = { ...(tomb || {}) };
-  for (const id of ids) out[String(id)] = now;
-  const keys = Object.keys(out);
-  if (keys.length > TOMB_MAX) {
-    keys
-      .sort((a, b) => out[a] - out[b])
-      .slice(0, keys.length - TOMB_MAX)
-      .forEach((k) => delete out[k]);
-  }
-  return out;
+// Peste TOMB_MAX: id-urile cele mai vechi de scos (cele mai recente raman).
+export function tombstonesDeScos(tomb, max = TOMB_MAX) {
+  const keys = Object.keys(tomb || {});
+  if (keys.length <= max) return [];
+  return keys.sort((a, b) => Number(tomb[a]) - Number(tomb[b])).slice(0, keys.length - max);
+}
+
+async function scrieTombstone(kv, K, id) {
+  await withTimeout(kv.hset(K.tomb, { [String(id)]: Date.now() }), 5000);
+  try {
+    if ((await withTimeout(kv.hlen(K.tomb), 5000)) > TOMB_MAX) {
+      const vechi = tombstonesDeScos(await citesteTombstones(kv, K));
+      if (vechi.length) await withTimeout(kv.hdel(K.tomb, ...vechi), 5000);
+    }
+  } catch {}
 }
 
 // Copie zilnica a starii de dinainte de prima scriere a zilei (pastrata 7 zile).
@@ -237,8 +242,7 @@ export default async function handler(req) {
         return indisponibil(hdrs);
       }
       // tombstone-ul se scrie si cand intrarea nu (mai) e pe server: un alt telefon o poate avea
-      const tomb = await citesteTombstones(kv, K);
-      await withTimeout(kv.set(K.tomb, adaugaTombstones(tomb, [id])), 5000);
+      await scrieTombstone(kv, K, id);
       const filtered = stored.filter((e) => e.id !== id);
       if (filtered.length === stored.length) {
         return Response.json(

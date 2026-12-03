@@ -7,6 +7,10 @@ const { mockKv, mockFromEnv } = vi.hoisted(() => {
   const mockKv = {
     get: vi.fn(),
     set: vi.fn(),
+    hset: vi.fn(async () => 1),
+    hgetall: vi.fn(async () => null),
+    hlen: vi.fn(async () => 1),
+    hdel: vi.fn(async () => 1),
   };
   return { mockKv, mockFromEnv: vi.fn(() => mockKv) };
 });
@@ -22,7 +26,7 @@ vi.mock("../api/_auth.js", () => ({
   rateLimit: vi.fn(async () => null),
 }));
 
-import handler, { journalKeys, adaugaTombstones } from "../api/journal.js";
+import handler, { journalKeys, tombstonesDeScos } from "../api/journal.js";
 
 function fakeReq(method, opts = {}) {
   const rawText =
@@ -359,17 +363,16 @@ describe("chei pe mediu si tombstone-uri", () => {
     expect(journalKeys(undefined).data).toBe("livada:journal");
     expect(journalKeys("preview")).toEqual({
       data: "livada:journal:preview",
-      tomb: "livada:journal:preview:tombstones",
+      tomb: "livada:journal:preview:deleted",
       bak: "livada:journal:preview:bak:",
       lastUpdate: "livada:journal:preview:last-update",
     });
     expect(journalKeys("development").data).toBe("livada:journal:preview");
   });
-  it("plafon 2000: se pastreaza cele mai recente stergeri", () => {
-    let t = {};
-    for (let i = 0; i < 2005; i++) t = adaugaTombstones(t, [i], 1000 + i);
-    expect(Object.keys(t)).toHaveLength(2000);
-    expect("0" in t).toBe(false);
-    expect("2004" in t).toBe(true);
+  it("plafon 2000: se scot cele mai vechi stergeri", () => {
+    const t = {};
+    for (let i = 0; i < 2005; i++) t[String(i)] = 1000 + i;
+    expect(tombstonesDeScos(t)).toEqual(["0", "1", "2", "3", "4"]);
+    expect(tombstonesDeScos({ 1: 5 })).toEqual([]);
   });
 });
