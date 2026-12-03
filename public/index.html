@@ -807,6 +807,34 @@
         color: var(--text-dim);
         font-size: 0.8rem;
       }
+      /* V4-E5: filtrele galeriei */
+      .gal-filters:not(:empty) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .gal-filters select {
+        min-height: 44px;
+        font-size: 16px;
+        max-width: 100%;
+      }
+      .gal-filter-diag {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        font-size: 0.9rem;
+      }
+      .gal-filter-diag input {
+        width: 22px;
+        height: 22px;
+      }
+      .gal-filter-count {
+        color: var(--text-dim);
+        font-size: 0.85rem;
+      }
       /* V4-I4: istoricul diagnosticelor */
       .diag-history:not(:empty) {
         margin-top: 16px;
@@ -27976,6 +28004,7 @@ BAZA         &larr; 4-6 lujeri noi pastrati
             <div class="ai-spin"></div>
             <br />Se &#238;ncarc&#259;...
           </div>
+          <div id="galFilters" class="gal-filters"></div>
           <div id="galGrid" class="gal-grid"></div>
           <div id="galEmpty" class="gal-empty" style="display: none">
             Nicio poz&#259; ad&#259;ugat&#259; pentru aceast&#259; specie.
