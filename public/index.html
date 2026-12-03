@@ -807,6 +807,73 @@
         color: var(--text-dim);
         font-size: 0.8rem;
       }
+      /* V4-E5: filtrele galeriei */
+      .gal-filters:not(:empty) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .gal-filters select {
+        min-height: 44px;
+        font-size: 16px;
+        max-width: 100%;
+      }
+      .gal-filter-diag {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        font-size: 0.9rem;
+      }
+      .gal-filter-diag input {
+        width: 22px;
+        height: 22px;
+      }
+      .gal-filter-count {
+        color: var(--text-dim);
+        font-size: 0.85rem;
+      }
+      /* V4-I4: istoricul diagnosticelor */
+      .diag-history:not(:empty) {
+        margin-top: 16px;
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+      }
+      .diag-history-title {
+        font-size: 0.95rem;
+        margin: 0 0 8px;
+      }
+      .diag-history-item {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 10px;
+        margin-bottom: 6px;
+        font-size: 0.85rem;
+        overflow-wrap: anywhere;
+      }
+      .diag-history-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text-dim);
+        font-size: 0.8rem;
+      }
+      .diag-history-del {
+        margin-left: auto;
+        min-width: 44px;
+        min-height: 44px;
+        background: transparent;
+        border: none;
+        color: var(--text-dim);
+        cursor: pointer;
+      }
+      .diag-history-more {
+        color: var(--text-dim);
+        font-size: 0.8rem;
+      }
       /* V3-N13: alertele personale */
       .alert-rules-form:not(:empty) {
         margin-top: 12px;
@@ -27937,6 +28004,7 @@ BAZA         &larr; 4-6 lujeri noi pastrati
             <div class="ai-spin"></div>
             <br />Se &#238;ncarc&#259;...
           </div>
+          <div id="galFilters" class="gal-filters"></div>
           <div id="galGrid" class="gal-grid"></div>
           <div id="galEmpty" class="gal-empty" style="display: none">
             Nicio poz&#259; ad&#259;ugat&#259; pentru aceast&#259; specie.
@@ -28166,6 +28234,7 @@ BAZA         &larr; 4-6 lujeri noi pastrati
               </button>
             </div>
           </div>
+          <div id="diagHistory" class="diag-history"></div>
         </div>
       </div>
     </div>

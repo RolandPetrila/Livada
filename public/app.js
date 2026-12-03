@@ -3767,6 +3767,7 @@ function injectSpeciesHistory(speciesId, container) {
 // ====== GALLERY FUNCTIONS ======
 function openGalleryModal() {
   logActivity("UI", "modal-open", "gallery", activeSpeciesId || "-");
+  _galFilter = { year: "", tree: "", diag: false }; // filtrele pornesc goale la fiecare specie
   document.getElementById("galSpecies").textContent =
     SPECIES[activeSpeciesId] || activeSpeciesId;
   var _gt = document.getElementById("galTree");
@@ -3774,6 +3775,187 @@ function openGalleryModal() {
     fillTreePicker(_gt, activeSpeciesId);
   openModal("gallery");
   loadGallery();
+}
+// ====== V4-E5: FILTRE GALERIE (an, pom, zile cu diagnostic) ======
+// GAL-FILTER:start
+// An local (YYYY) si zi locala (YYYY-MM-DD) ale pozei, din uploadedAt (ISO UTC)
+function galPhotoDay(p) {
+  var d = new Date((p && p.uploadedAt) || 0);
+  if (isNaN(d.getTime()) || !p.uploadedAt) return "";
+  return (
+    d.getFullYear() +
+    "-" +
+    String(d.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(d.getDate()).padStart(2, "0")
+  );
+}
+function galPhotoTree(p) {
+  var file = String((p && p.pathname) || "").split("/").pop() || "";
+  var i = file.indexOf("__");
+  return i > 0 ? file.slice(0, i) : "";
+}
+// Valorile disponibile pentru filtre (doar cele care exista in poze)
+function galleryFacets(photos) {
+  var years = {},
+    trees = {},
+    noTree = false;
+  (photos || []).forEach(function (p) {
+    var day = galPhotoDay(p);
+    if (day) years[day.slice(0, 4)] = true;
+    var t = galPhotoTree(p);
+    if (t) trees[t] = true;
+    else noTree = true;
+  });
+  return {
+    years: Object.keys(years).sort().reverse(),
+    trees: Object.keys(trees).sort(),
+    noTree: noTree,
+  };
+}
+// filt = { year: "" | "2026", tree: "" | "__none" | treeId, diag: bool }; diagDays = { "YYYY-MM-DD": true }
+function filterGalleryPhotos(photos, filt, diagDays) {
+  var f = filt || {};
+  return (photos || []).filter(function (p) {
+    var day = galPhotoDay(p);
+    if (f.year && day.slice(0, 4) !== f.year) return false;
+    var t = galPhotoTree(p);
+    if (f.tree === "__none" && t) return false;
+    if (f.tree && f.tree !== "__none" && t !== f.tree) return false;
+    if (f.diag && !(diagDays && diagDays[day])) return false;
+    return true;
+  });
+}
+// GAL-FILTER:end
+var _galPhotos = [];
+var _galFilter = { year: "", tree: "", diag: false };
+function _galDiagDays() {
+  var days = {};
+  if (typeof getDiagHistory !== "function") return days;
+  getDiagHistory().forEach(function (e) {
+    if (e && e.speciesId === activeSpeciesId && e.date) days[e.date] = true;
+  });
+  return days;
+}
+function renderGalleryFilters() {
+  var el = document.getElementById("galFilters");
+  if (!el) return;
+  var f = galleryFacets(_galPhotos);
+  var diagDays = _galDiagDays();
+  var hasDiag = Object.keys(diagDays).length > 0;
+  if (_galPhotos.length < 2 && !_galFilter.year && !_galFilter.tree && !_galFilter.diag) {
+    el.innerHTML = "";
+    return;
+  }
+  var trees = {};
+  getTrees().forEach(function (t) {
+    trees[t.id] = t.label || t.id;
+  });
+  var opt = function (v, label, cur) {
+    return (
+      '<option value="' +
+      escapeHtml(v) +
+      '"' +
+      (v === cur ? " selected" : "") +
+      ">" +
+      escapeHtml(label) +
+      "</option>"
+    );
+  };
+  var shown = filterGalleryPhotos(_galPhotos, _galFilter, diagDays).length;
+  el.innerHTML =
+    '<select aria-label="Filtru an" onchange="setGalFilter(\'year\', this.value)">' +
+    opt("", "Toți anii", _galFilter.year) +
+    f.years
+      .map(function (y) {
+        return opt(y, y, _galFilter.year);
+      })
+      .join("") +
+    "</select>" +
+    (f.trees.length
+      ? '<select aria-label="Filtru pom" onchange="setGalFilter(\'tree\', this.value)">' +
+        opt("", "Toți pomii", _galFilter.tree) +
+        f.trees
+          .map(function (t) {
+            return opt(t, trees[t] || t, _galFilter.tree);
+          })
+          .join("") +
+        (f.noTree ? opt("__none", "Fără pom anume", _galFilter.tree) : "") +
+        "</select>"
+      : "") +
+    (hasDiag
+      ? '<label class="gal-filter-diag"><input type="checkbox" onchange="setGalFilter(\'diag\', this.checked)"' +
+        (_galFilter.diag ? " checked" : "") +
+        "> Doar din zilele cu diagnostic</label>"
+      : "") +
+    '<span class="gal-filter-count">' +
+    shown +
+    " din " +
+    _galPhotos.length +
+    " poze</span>";
+}
+function setGalFilter(k, v) {
+  _galFilter[k] = v;
+  renderGalleryFilters();
+  renderGalleryGrid();
+}
+function renderGalleryGrid() {
+  var grid = document.getElementById("galGrid");
+  var empty = document.getElementById("galEmpty");
+  if (!grid) return;
+  var photos = filterGalleryPhotos(_galPhotos, _galFilter, _galDiagDays());
+  if (!photos.length) {
+    grid.innerHTML = "";
+    if (empty) {
+      empty.textContent = _galPhotos.length
+        ? "Nicio poză pentru filtrele alese."
+        : "Nicio poză adăugată pentru această specie.";
+      empty.style.display = "block";
+    }
+    return;
+  }
+  if (empty) empty.style.display = "none";
+  grid.innerHTML = photos
+    .map(function (p) {
+      var dateStr = p.uploadedAt
+        ? new Date(p.uploadedAt).toLocaleDateString("ro-RO", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })
+        : "";
+      var dateBadge = dateStr
+        ? '<span style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,0.55);color:#fff;font-size:0.6rem;padding:2px 4px;text-align:center;border-radius:0 0 6px 6px;">' +
+          dateStr +
+          "</span>"
+        : "";
+      return (
+        '<div class="gal-item" style="position:relative;"><img src="' +
+        escapeHtml(p.url) +
+        '" alt="Foto livada" loading="lazy">' +
+        dateBadge +
+        '<button class="gal-del" data-url="' +
+        escapeHtml(p.url) +
+        '">&#10005;</button></div>'
+      );
+    })
+    .join("");
+  grid.onclick = function (e) {
+    var btn = e.target.closest(".gal-del");
+    if (btn) {
+      deletePhoto(btn.dataset.url);
+      return;
+    }
+    var img = e.target.closest("img");
+    if (img) {
+      var allImgs = Array.from(grid.querySelectorAll("img"));
+      var idx = allImgs.indexOf(img);
+      var urls = allImgs.map(function (i) {
+        return i.src;
+      });
+      openLightbox(img.src, urls, idx);
+    }
+  };
 }
 async function loadGallery() {
   const grid = document.getElementById("galGrid");
@@ -3787,55 +3969,13 @@ async function loadGallery() {
     if (!res.ok) throw new Error("Eroare server (" + res.status + ")");
     const photos = await res.json();
     loading.style.display = "none";
-    if (Array.isArray(photos) && photos.length > 0) {
-      // V6: Sortare cronologica (newest first)
-      photos.sort(function (a, b) {
-        return new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0);
-      });
-      grid.innerHTML = photos
-        .map(function (p) {
-          var dateStr = p.uploadedAt
-            ? new Date(p.uploadedAt).toLocaleDateString("ro-RO", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-              })
-            : "";
-          var dateBadge = dateStr
-            ? '<span style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,0.55);color:#fff;font-size:0.6rem;padding:2px 4px;text-align:center;border-radius:0 0 6px 6px;">' +
-              dateStr +
-              "</span>"
-            : "";
-          return (
-            '<div class="gal-item" style="position:relative;"><img src="' +
-            escapeHtml(p.url) +
-            '" alt="Foto livada" loading="lazy">' +
-            dateBadge +
-            '<button class="gal-del" data-url="' +
-            escapeHtml(p.url) +
-            '">&#10005;</button></div>'
-          );
-        })
-        .join("");
-      grid.onclick = function (e) {
-        var btn = e.target.closest(".gal-del");
-        if (btn) {
-          deletePhoto(btn.dataset.url);
-          return;
-        }
-        var img = e.target.closest("img");
-        if (img) {
-          var allImgs = Array.from(grid.querySelectorAll("img"));
-          var idx = allImgs.indexOf(img);
-          var urls = allImgs.map(function (i) {
-            return i.src;
-          });
-          openLightbox(img.src, urls, idx);
-        }
-      };
-    } else {
-      empty.style.display = "block";
-    }
+    // V6: Sortare cronologica (newest first)
+    _galPhotos = Array.isArray(photos) ? photos.slice() : [];
+    _galPhotos.sort(function (a, b) {
+      return new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0);
+    });
+    renderGalleryFilters();
+    renderGalleryGrid();
   } catch (e) {
     loading.style.display = "none";
     empty.textContent = e.message || "Nu s-au putut \u00EEnc\u0103rca pozele.";
@@ -4044,7 +4184,108 @@ function openDiagnoseModal() {
   if (_dt && typeof fillTreePicker === "function")
     fillTreePicker(_dt, activeSpeciesId);
   renderAiStatusPanel("diagnose", "diagModalBody", "afterbegin");
+  renderDiagHistory(activeSpeciesId);
   openModal("diagnose");
+}
+
+// ====== V4-I4: ISTORICUL DIAGNOSTICELOR (pe specie si pom) ======
+// Fiecare diagnostic reusit din fereastra speciei se salveaza local (data, pom, model, rezumatul
+// primelor randuri) — fara poze (spatiu). Apare sub diagnostic si intra in contextul 💬 AI.
+// DIAG-HISTORY:start
+var DIAG_HISTORY_MAX = 100;
+function diagSummary(text) {
+  var t = String(text || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.length > 280 ? t.slice(0, 277).replace(/\s+\S*$/, "") + "…" : t;
+}
+function addDiagHistory(list, entry, max) {
+  var out = [entry].concat(Array.isArray(list) ? list : []);
+  return out.slice(0, max || DIAG_HISTORY_MAX);
+}
+function diagHistoryFor(list, speciesId) {
+  return (Array.isArray(list) ? list : []).filter(function (e) {
+    return e && e.speciesId === speciesId;
+  });
+}
+// DIAG-HISTORY:end
+function getDiagHistory() {
+  try {
+    var v = JSON.parse(localStorage.getItem("livada-diag-history") || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+function recordDiagnosis(d) {
+  var summary = diagSummary(d.text);
+  if (!summary) return;
+  var entry = {
+    id: Date.now(),
+    date: todayLocal(),
+    speciesId: d.speciesId,
+    treeId: d.treeId || "",
+    model: String(d.model || "").slice(0, 60),
+    photos: d.photos || 1,
+    summary: summary,
+  };
+  try {
+    localStorage.setItem(
+      "livada-diag-history",
+      JSON.stringify(addDiagHistory(getDiagHistory(), entry, DIAG_HISTORY_MAX)),
+    );
+  } catch (e) {
+    return;
+  }
+  renderDiagHistory(d.speciesId);
+}
+function deleteDiagHistory(id) {
+  var list = getDiagHistory().filter(function (e) {
+    return String(e.id) !== String(id);
+  });
+  try {
+    localStorage.setItem("livada-diag-history", JSON.stringify(list));
+  } catch (e) {}
+  renderDiagHistory(activeSpeciesId);
+}
+function renderDiagHistory(speciesId) {
+  var el = document.getElementById("diagHistory");
+  if (!el) return;
+  var items = diagHistoryFor(getDiagHistory(), speciesId);
+  if (!items.length) {
+    el.innerHTML = "";
+    return;
+  }
+  var trees = {};
+  getTrees().forEach(function (t) {
+    trees[t.id] = t.label || t.id;
+  });
+  el.innerHTML =
+    '<h3 class="diag-history-title">📋 Diagnostice anterioare — ' +
+    escapeHtml(SPECIES[speciesId] || speciesId) +
+    " (" +
+    items.length +
+    ")</h3>" +
+    items
+      .slice(0, 10)
+      .map(function (e) {
+        return (
+          '<div class="diag-history-item"><div class="diag-history-meta">' +
+          escapeHtml(String(e.date || "").split("-").reverse().join(".")) +
+          (e.treeId ? " · " + escapeHtml(trees[e.treeId] || e.treeId) : "") +
+          " · " +
+          escapeHtml(e.model || "") +
+          '<button class="diag-history-del" aria-label="Șterge din istoric" onclick="deleteDiagHistory(\'' +
+          escapeHtml(String(e.id)) +
+          "')\">✕</button></div><div>" +
+          escapeHtml(e.summary || "") +
+          "</div></div>"
+        );
+      })
+      .join("") +
+    (items.length > 10
+      ? '<p class="diag-history-more">+ încă ' + (items.length - 10) + " mai vechi (în backup)</p>"
+      : "");
 }
 // Comprimare robusta pentru diagnoza — foloseste toDataURL (synchronous, functioneaza pe orice browser/telefon)
 // Reduce dimensiunea si calitatea pana cand fisierul incape sub limita
@@ -4277,6 +4518,19 @@ async function runDiagnose(_legacyInput, species, prefix) {
         !!data._fallback,
         Date.now() - _t0Diag,
       );
+      // V4-I4: diagnosticul din fereastra speciei intra automat in istoricul speciei/pomului
+      if (prefix === "diag" && activeSpeciesId) {
+        var _tmp = document.createElement("div");
+        _tmp.innerHTML = sanitizeAI(data.diagnosis || "");
+        var _treeSel = g("diagTree");
+        recordDiagnosis({
+          speciesId: activeSpeciesId,
+          treeId: (_treeSel && _treeSel.value) || "",
+          model: _diagModel,
+          photos: slot.length,
+          text: _tmp.textContent || "",
+        });
+      }
     }
     resultEl.style.display = "block";
     g(prefix + "CopyRow").style.display = copyRowDisplay;
@@ -6763,6 +7017,7 @@ var BACKUP_KEYS = [
   "livada-stoc-produse", // stocul de produse
   "livada:tank-volume", // volumul pulverizatorului
   "livada-alert-rules", // pragurile alertelor personale (V3-N13)
+  "livada-diag-history", // istoricul diagnosticelor foto (V4-I4)
   "livada-theme", // setari
   "livada-text-large",
   "livada-notif-disabled",
