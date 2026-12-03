@@ -16,6 +16,18 @@ const { store, mockKv } = vi.hoisted(() => {
       store.set(k, structuredClone(v));
       return "OK";
     }),
+    // HASH (tombstone-uri V3-E7): @upstash/redis intoarce null pentru hash inexistent
+    hset: vi.fn(async (k, obj) => {
+      store.set(k, { ...(store.get(k) || {}), ...obj });
+      return Object.keys(obj).length;
+    }),
+    hgetall: vi.fn(async (k) => (store.has(k) ? structuredClone(store.get(k)) : null)),
+    hlen: vi.fn(async (k) => Object.keys(store.get(k) || {}).length),
+    hdel: vi.fn(async (k, ...f) => {
+      const h = store.get(k) || {};
+      f.forEach((x) => delete h[x]);
+      return f.length;
+    }),
   };
   return { store, mockKv };
 });
