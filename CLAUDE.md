@@ -119,5 +119,5 @@ Groq · Google Gemini · Pl@ntNet · Plant.id · Open-Meteo (fara cheie) · Yr.n
 ## La start sesiune noua
 
 1. `/onboard` → `.meta/resume.yaml` (punctul de reluare) + `ISSUES.md` + `docs/ROADMAP.md`; context complet: `/checkpoint restore`.
-2. Ramas de verificat: diagnostic real de pe telefon (Roland, ROADMAP OPS-2).
+2. Ramas de verificat: diagnostic real de pe telefon (Roland, ROADMAP OPS-2); daca jurnalele de pe telefoanele parintilor ajung pe server (la 2026-12-03 jurnalul din Redis era gol); checklist-ul de telefon din `.meta/resume.yaml`.
 3. Istoricul complet al acestui fisier (status sesiuni, performanta, frost, prognoze, audituri, V2/V3): `docs/CHANGELOG.md` → „Arhiva CLAUDE.md”.

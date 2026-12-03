@@ -44,3 +44,6 @@ C:
 P:
   P01: { titlu: "Restructurare 2026-12 (D1–D10): curatenie, meniu ☰, Marcaje, /nativ", data: "2026-12-02", sursa: "docs/decisions/023_restructurare-2026-12.md" }
   P02: { titlu: "Lista completa a deciziilor", data: "2026-12-02", sursa: "docs/decisions/README.md" }
+  P03: { titlu: "Calendar: vederea implicita = Saptamana (acceptat de Roland)", data: "2026-12-03", sursa: "docs/CHANGELOG.md (2026-12-03, lot 1); PLAN_P2_2026-12-03.md" }
+  P04: { titlu: "Zmeur Galben: content/*.md = sursa A–H (generat cu --ah)", data: "2026-12-03", sursa: "docs/CHANGELOG.md (AU-3-5); PLAN_P2_2026-12-03.md" }
+  P05: { titlu: "Jurnal: stergeri = tombstone HASH, chei Redis separate pe mediu, restaurarea castiga", data: "2026-12-03", sursa: "docs/CHANGELOG.md (V3-E7); memory/project_incident_jurnal_prod_20261203.md" }
