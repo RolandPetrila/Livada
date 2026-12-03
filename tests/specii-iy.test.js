@@ -83,7 +83,7 @@ describe("isSpeciiFragment (app.js)", () => {
   });
 });
 
-// AU-3-2 — A–H regenerate din content/*.md la cele 11 specii care aveau versiunea veche, scurta
+// AU-3-2 — A–H regenerate din content/*.md la 11 specii cu versiunea veche, scurta (+ Zmeur Galben, AU-3-5)
 describe("sectiunile A–H generate (AU-3-2)", () => {
   const html = read("public/index.html");
   const tabHtml = (id) => {
@@ -93,7 +93,7 @@ describe("sectiunile A–H generate (AU-3-2)", () => {
   };
   const GENERATE = [
     "migdal", "par-clapp", "par-williams", "par-hosui", "par-napoca",
-    "mar-florina", "mar-golden", "zmeur", "mur", "afin", "alun",
+    "mar-florina", "mar-golden", "zmeur", "zmeur-galben", "mur", "afin", "alun",
   ];
   for (const id of GENERATE) {
     it(`${id}: A–H o singura data, in ordine, fara markdown ramas`, () => {

@@ -93,7 +93,7 @@ Zmeurul galben remontant este aceeasi specie ca zmeurul rosu obisnuit — **Rubu
 | Sol sarac                      | Materie organica sub 2%                        | Lujeri subtiri, productie slaba                  |
 | Sol contaminat cu Verticillium | Ciuperci din sol (dupa cartofi, rosii, vinete) | Ofilire brusca, moartea plantei                  |
 
-**Situatia specifica Nadlac:** Solurile cernoziomice din zona au pH-ul 7.0-7.5, usor alcalin. Pentru zmeur, aceasta e la limita superioara. Iata ce poti face:
+**Situatia specifica Nadlac:** Solurile cernoziomice din zona au pH-ul 7.0-7.8 (cel mai des 7.0-7.5), usor alcalin; valoarea exacta pentru parcela ta o da doar o analiza de sol. Pentru zmeur, aceasta e la limita superioara. Iata ce poti face:
 
 1. **La plantare:** Incorporeaza turba acida (2-3 kg/m²) sau compost de frunze de stejar in groapa de plantare
 2. **Anual:** Mulci permanent cu paie, tocatura de lemn de rasinoase sau iarba uscata — descompunerea acidifica usor solul
@@ -1012,7 +1012,7 @@ Tu ai deja zmeur rosu in livada. Zmeurul galben remontant se ingrijeste aproape 
 | Tundere            | Selectiva (pastrezi lujeri de 1 an) | TOTALA la sol in noiembrie — mult mai simplu!                |
 | Conservare fruct   | 2-3 zile la frigider                | 1-2 zile la frigider — recolteaza mai des!                   |
 | Gandacul zmeurului | Risc moderat (inflorire mai-iunie)  | Risc minim (infloreste iulie-august, dupa zborul gandacului) |
-| Tratamente         | Calendar standard                   | Aproape deloc — lujeri noi in fiecare an                     |
+| Tratamente         | Calendar standard                   | Mai putine (lujeri noi in fiecare an), DAR atentie la Drosophila suzukii in august-octombrie (vezi D) |
 
 ### H2. Cum recunosti coacerea — provocarea principala a zmeurului galben
 
@@ -1030,27 +1030,27 @@ Tu ai deja zmeur rosu in livada. Zmeurul galben remontant se ingrijeste aproape 
 - Fructul se inmoaie treptat — devine moale dar nu moale-zdrobit
 - Un lujer poate avea fructe la toate stadiile — recolteaza selectiv, nu toata rama dintr-o data
 
-### H3. Strategia de tundere pentru primul tau an (2026)
+### H3. Strategia de tundere in primii doi ani (plantat in martie 2026)
 
-Ai plantat in martie 2026. Iata ce urmeaza:
+Acelasi ciclu se repeta apoi in fiecare an: lujeri noi primavara, recolta august-octombrie, taiere totala in noiembrie.
 
-**Vara 2026 (iulie-octombrie):**
+**Anul 1 — vara (iulie-octombrie 2026):**
 
 - Lujerii cresc rapid (pana la 1.5-2 m inaltime)
 - Leaga-i de palisat saptamanal cu sfoara moale
 - Pot aparea primele fructe toamna (august-octombrie) — bucura-te de ele, nu sunt daunatoare!
 - Selecteaza: pastreaza 8-10 lujeri vigurosi per metru liniar, elimina-i pe cei slabi
 
-**Noiembrie 2026:**
+**Anul 1 — noiembrie (2026), apoi in fiecare noiembrie:**
 
 - Taie TOTI lujerii la 2-3 cm de la sol — FARA EXCEPTIE
-- Aduna resturile si arde-le (nu composta!)
+- Aduna resturile si scoate-le din livada (arde-le doar unde regulile primariei permit) — nu le composta!
 - Mulceste cu 15 cm paie sau tocatura de lemn
 - Stropeste solul si cioatele cu zeama bordeleza 1%
 
-**Primavara 2027:**
+**Anul 2 (2027):**
 
-- Din cioate pornesc lujeri complet noi
+- Din cioate pornesc primavara lujeri complet noi
 - Aceasta este prima ta recolta "serioasa" toamna (august-octombrie)
 - Productie asteptata: 0.5-1.5 kg/planta
 
@@ -1072,7 +1072,7 @@ Ai plantat in martie 2026. Iata ce urmeaza:
 
 Zmeurul galben este o NISA in Romania. In 2026, putini cultivatori il au pe piata locala din zona Arad.
 
-**Pretul de vanzare recomandat:** 30-50 lei/kg (fata de 15-25 lei/kg pentru zmeurul rosu obisnuit). Justificat de raritate si calitate.
+**Pretul de vanzare recomandat:** 25-40 lei/kg [PROBABIL] (fata de 15-25 lei/kg pentru zmeurul rosu obisnuit) — aceeasi estimare ca in A si L. Justificat de raritate si calitate.
 
 **Cum sa comunici produsul:**
 
@@ -1085,6 +1085,17 @@ Zmeurul galben este o NISA in Romania. In 2026, putini cultivatori il au pe piat
 
 - August-octombrie = zmeurul galben este practic singurul zmeur proaspat pe piata (zmeurul rosu clasic s-a terminat in iulie)
 - Lipsa concurentei directe = pret mai bun
+
+### H6. Pe scurt — regulile care fac diferenta
+
+Zmeurul galben remontant este probabil cea mai simpla cultura din livada: creste primavara, rodeste toamna, se taie totul la sol in noiembrie si reporneste de la zero. Fara forme de coroana, fara decizii complicate. Simplitatea functioneaza insa DOAR daca respecti regulile de mai jos.
+
+- **Greseala:** Montezi palisatul dupa ce lujerii au crescut → **Solutia:** Palisatul se monteaza INAINTE sau imediat dupa plantare. In mai lujerii cresc foarte repede (vezi B); leaga-i saptamanal, altfel se incalcesc si se rup
+- **Greseala:** Lasi 20+ lujeri pe metru → **Solutia:** In mai, cand lujerii au 20-30 cm, pastreaza 8-10 lujeri vigurosi pe metru liniar. Lujerii in plus reduc aerisirea, favorizeaza Botrytis si scad calibrul fructelor
+- **Greseala:** Lasi resturile de tundere la baza plantelor → **Solutia:** Aduna TOTI lujerii taiati si scoate-i din livada: pot purta antracnoza si didymella si reinfecteaza plantatia primavara
+- **Greseala:** Recoltezi o data pe saptamana → **Solutia:** In varf de sezon treci la 1-2 zile. Fructul supracopt cade pe sol si atrage Drosophila suzukii, care are populatia maxima tocmai in august-octombrie (vezi D)
+- **Greseala:** Rupi florile in primul an → **Solutia:** Nu e nevoie: o recolta mica in anul plantarii nu slabeste planta
+- **Greseala:** Uiti de capcane → **Solutia:** Capcanele cu otet de mere + o picatura de detergent, la 30-50 cm de plante, se monteaza din august — iti arata cand apare musculita
 
 ---
 
