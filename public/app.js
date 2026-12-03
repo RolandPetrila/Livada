@@ -5404,6 +5404,57 @@ async function syncDeleteJournal(id) {
     return false;
   }
 }
+// Restaurare: id-urile restaurate ies din coada de stergeri si se trimit cu ?restore=1 la
+// urmatoarea sincronizare (serverul le scoate tombstone-urile).
+function markJournalRestored(entries) {
+  var ids = (entries || [])
+    .map(function (e) {
+      return e && e.id;
+    })
+    .filter(function (id) {
+      return typeof id === "number";
+    });
+  var set = {};
+  ids.forEach(function (id) {
+    set[id] = true;
+  });
+  _savePendingJournalDeletes(
+    _pendingJournalDeletes().filter(function (id) {
+      return !set[id];
+    }),
+  );
+  try {
+    localStorage.setItem("livada-journal-restored", JSON.stringify(ids));
+  } catch (e) {}
+}
+async function flushJournalRestore() {
+  var ids;
+  try {
+    ids = JSON.parse(localStorage.getItem("livada-journal-restored") || "[]");
+  } catch (e) {
+    ids = [];
+  }
+  if (!Array.isArray(ids) || !ids.length) return;
+  var want = {};
+  ids.forEach(function (id) {
+    want[id] = true;
+  });
+  var entries = getJurnalEntries().filter(function (e) {
+    return e && want[e.id];
+  });
+  var batches = journalBatches(entries, JOURNAL_POST_MAX);
+  for (var i = 0; i < batches.length; i++) {
+    var res = await authFetch("/api/journal?restore=1", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batches[i]),
+    });
+    if (!res.ok) throw new Error("restore sync " + res.status);
+  }
+  try {
+    localStorage.removeItem("livada-journal-restored");
+  } catch (e) {}
+}
 async function flushJournalDeletes() {
   var list = _pendingJournalDeletes();
   for (var i = 0; i < list.length; i++) await syncDeleteJournal(list[i]);
@@ -5427,6 +5478,7 @@ async function syncJournal(retryCount) {
     // peste ~324 intrari).
     // V3-E7: intai stergerile ramase in coada, apoi citirea (cu lista stergerilor de pe server)
     await flushJournalDeletes();
+    await flushJournalRestore();
     var pullRes = await authFetch("/api/journal?deleted=1");
     if (!pullRes.ok) {
       // 429 = rate limit — NU reincerca (agraveaza problema)
@@ -7218,6 +7270,11 @@ function applyRestore(data, sursa) {
         failed.push(k); // de ex. memoria telefonului plina (QuotaExceeded)
       }
     });
+    // V3-E7 × V3-E8: intrarile din jurnalul restaurat trebuie sa castige in fata stergerilor
+    // (altfel la prima sincronizare tombstone-urile le-ar sterge din nou)
+    if (keys.indexOf("livada-jurnal") !== -1 && typeof markJournalRestored === "function") {
+      markJournalRestored(getJurnalEntries());
+    }
     // Datele curente sunt exact cele din fisier → exista backup pentru ele
     try {
       localStorage.setItem("livada-last-backup", String(Date.now()));

@@ -190,9 +190,23 @@ export default async function handler(req) {
         return indisponibil(hdrs);
       }
       const tomb = await citesteTombstones(kv, K);
-      const incoming = (Array.isArray(body) ? body : [body]).filter(
-        (e) => !(e && typeof e === "object" && String(e.id) in tomb),
-      );
+      const lista = Array.isArray(body) ? body : [body];
+      // Restaurare din backup (?restore=1): intrarile restaurate castiga — tombstone-urile lor
+      // se scot, altfel o stergere gresita n-ar mai putea fi reparata dintr-o copie (V3-E7 × V3-E8).
+      let restore = false;
+      try {
+        restore = new URL(req.url, "http://x").searchParams.get("restore") === "1";
+      } catch {}
+      if (restore) {
+        const ids = lista
+          .filter((e) => e && typeof e === "object" && String(e.id) in tomb)
+          .map((e) => String(e.id));
+        if (ids.length) {
+          await withTimeout(kv.hdel(K.tomb, ...ids), 5000);
+          ids.forEach((id) => delete tomb[id]);
+        }
+      }
+      const incoming = lista.filter((e) => !(e && typeof e === "object" && String(e.id) in tomb));
 
       const map = new Map();
       for (const e of stored) {
