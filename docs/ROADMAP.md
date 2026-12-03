@@ -21,9 +21,9 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
 | P1 | 0 + 0 (audit) |
-| P2 | 6 + 5 (audit) |
+| P2 | 6 + 3 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **27 + 14 = 41** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3, AU-3-5, AU-4-2, AU-4-3, AU-4-4, AU-5-4, AU-7-1, AU-8-3, AU-8-4, AU-3-4, AU-10-3, AU-11-3, V3-E8, V3-N12, V3-N13, V4-I4, V4-E5, V3-E7 inchise 2026-12-03) |
+| **Total** | **27 + 12 = 39** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3, AU-3-5, AU-4-2, AU-4-3, AU-4-4, AU-5-4, AU-7-1, AU-8-3, AU-8-4, AU-3-4, AU-10-3, AU-11-3, V3-E8, V3-N12, V3-N13, V4-I4, V4-E5, V3-E7, AU-11-2, AU-10-2 inchise 2026-12-03) |
 
 ---
 
@@ -86,10 +86,8 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | P | Efort | Dovada |
 |---|---|---|---|---|
-| AU-6-5 | Sincronizare pomi / stoc / costuri (modelul Marcajelor) | P2 | M | `public/app.js:7740, 8312, 8740` |
+| AU-6-5 | Sincronizare pomi / stoc / costuri (modelul Marcajelor) | P2 | M | `public/app.js:7740, 8312, 8740` — **decizie Roland:** fara parole (ADR 009) GET-ul ar fi public → costurile si stocul ar deveni lizibile de oricine stie adresa |
 | AU-3-3 | Surse (URL) si data la sectiunile L/T/Y; preturi 2026 | P2 | M | 0 URL in `content/*.md` |
-| AU-10-2 | Minificare `app.js` (AST/esbuild) | P2 | M | 319 641 B neminificat |
-| AU-11-2 | Teste pe ramurile meteo-cron (49,6%) si `_auth` (42,9%) | P2 | M | coverage v8 2026-12-02 |
 | AU-12-1 | Monitor extern gratuit pentru cron (`/api/ping`) | P2 | S | — |
 | AU-1-1 | Etichete < 16 px (377 reguli `0.xrem`) | P3 | M | `public/index.html` |
 | AU-2-1 | Module AI deschise din meniu pe sectiuni ne-specii: eticheta „Livada (general)” | P3 | S | `public/app.js:3185, 3447, 3763` |

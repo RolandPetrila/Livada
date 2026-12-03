@@ -6,11 +6,11 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-03 (seara) — P2: AU-3-5 (Zmeur Galben A–H din MD), calendar implicit Saptamana, AU-4-2/4-3 (ore locale meteo, push cu speciile corecte), AU-8-3/8-4 (push), AU-7-1 (offline din prima vizita), AU-5-4 (Plant.id total), AU-10-3, AU-11-3 (CI Node 24), AU-3-4 (Afin), V3-E8 (copii automate), V3-N12 (irigare), V3-N13 (alertele mele), V4-I4 (istoric diagnostice), V4-E5 (filtre galerie), V3-E7 (stergeri jurnal sincronizate). Plan: `PLAN_P2_2026-12-03.md`. Tot 2026-12-03, P1: V4-E3, AU-3-2, AU-3-1 (ADR 024), AU-6-3, AU-9-4, AU-6-4, AU-10-1, AU-11-1. Urmeaza: vezi `.meta/resume.yaml`.
+- **Ultima actualizare:** 2026-12-03 (seara) — P2: AU-3-5 (Zmeur Galben A–H din MD), calendar implicit Saptamana, AU-4-2/4-3 (ore locale meteo, push cu speciile corecte), AU-8-3/8-4 (push), AU-7-1 (offline din prima vizita), AU-5-4 (Plant.id total), AU-10-3, AU-11-3 (CI Node 24), AU-10-2 (app.js minificat), AU-11-2 (teste meteo-cron), AU-3-4 (Afin), V3-E8 (copii automate), V3-N12 (irigare), V3-N13 (alertele mele), V4-I4 (istoric diagnostice), V4-E5 (filtre galerie), V3-E7 (stergeri jurnal sincronizate). Plan: `PLAN_P2_2026-12-03.md`. Tot 2026-12-03, P1: V4-E3, AU-3-2, AU-3-1 (ADR 024), AU-6-3, AU-9-4, AU-6-4, AU-10-1, AU-11-1. Urmeaza: vezi `.meta/resume.yaml`.
 
 ## Arhitectura
 
-- **Frontend:** `public/index.html` (CSS + continut inline, ~1,25 MB sursa / ~760 KB minificat) + `public/app.js` (~320 KB) + `sw.js` + `manifest.json`. JS vanilla, zero biblioteci (exceptie: DOMPurify @3 CDN, Google Fonts).
+- **Frontend:** `public/index.html` (CSS + continut inline, ~1,5 MB sursa / ~1,1 MB minificat) + `public/app.js` (~445 KB sursa / ~273 KB minificat cu esbuild in build, AU-10-2) + `sw.js` + `manifest.json`. JS vanilla, zero biblioteci (exceptie: DOMPurify @3 CDN, Google Fonts).
 - **Backend:** rute Vercel in `api/` — Edge Runtime peste tot, exceptie `photos.js` si `push-broadcast.js` (Node).
 - **Hosting:** Vercel Hobby, auto-deploy la push pe `main`.
 
@@ -56,7 +56,7 @@ Roland.md   cerintele originale C1–C5 (ADR 020)
 git add [fisiere] && git commit -m "feat: ..." && git push origin main   # auto-deploy Vercel
 ```
 
-- **Build (pe Vercel):** `npm run build` = `update-deploy-date.js` (DEPLOY_DATE/TIME/INFO in `app.js`, BUILD_DATE in `sw.js` — NU le edita manual) + `minify-html.js` + `node --check public/app.js` (ADR 018).
+- **Build (pe Vercel):** `npm run build` = `update-deploy-date.js` (DEPLOY_DATE/TIME/INFO in `app.js`, BUILD_DATE in `sw.js` — NU le edita manual) + `minify-html.js` + `minify-js.js` (esbuild, fara bundling: numele globale din `onclick` raman — functie noua chemata din HTML = `function` de nivel inalt) + `node --check public/app.js` (ADR 018).
 - **NU rula `npm run build` local** — rescrie `index.html`, `app.js`, `sw.js` pe loc. Local: doar `node --check public/app.js` si `npx vitest run`.
 - **Cron meteo:** 12 Vercel Cron zilnice in `vercel.json` (`/api/meteo-cron?slot=HH`). GitHub Actions orar (`meteo-cron.yml`) DEZACTIVAT intentionat — nu-l reactiva fara cerere (ADR 013). `CRON_SECRET` se roteste atomic in Vercel + GitHub (ADR 012).
 - **Teste locale:** env-ul local `UPSTASH_*` arata spre Redis-ul de PRODUCTIE → handler-ele se testeaza cu `UPSTASH_REDIS_REST_URL=` gol.
