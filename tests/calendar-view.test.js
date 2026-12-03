@@ -109,6 +109,7 @@ describe("schimbarea orei (Europe/Bucharest)", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout);
+    expect(out.tz).toBe("Europe/Bucharest"); // altfel testul n-ar verifica nimic
     expect(out).toMatchObject({
       ws1: "2027-03-22",
       next1: "2027-03-29",
@@ -191,7 +192,16 @@ describe("legatura cu pagina", () => {
   });
   it("preferinta de vedere e validata (CAL_VIEWS) inainte de folosire", () => {
     expect(APP).toMatch(/CAL_VIEWS\.indexOf\(v\) !== -1 \? v : "month"/);
-    expect(APP).toMatch(/function setCalView\(view\) \{\n\s+if \(CAL_VIEWS\.indexOf\(view\) === -1\) return;/);
+    expect(APP).toMatch(/function setCalView\(view, persist\) \{\n\s+if \(CAL_VIEWS\.indexOf\(view\) === -1\) return;/);
+  });
+  it("doar comutatorul salveaza vederea; atingerea unei zile deschide Zi fara s-o salveze", () => {
+    expect(APP).toMatch(/function calOpenDay\(iso\) \{[\s\S]*?setCalView\("day", false\);\n\}/);
+    expect(APP).toMatch(
+      /if \(persist !== false\) \{\n\s+try \{\n\s+localStorage\.setItem\("livada-cal-view", view\)/,
+    );
+  });
+  it("prognoza calendarului acopera toata saptamana (7 zile, ceruta separat de cea de 3/5 zile)", () => {
+    expect(APP).toMatch(/var CAL_FORECAST_URL =[\s\S]*?forecast_days=7";/);
   });
   it("textul din jurnal e trecut prin escapeHtml in vederile Saptamana/Zi", () => {
     const fns = APP.match(/function renderCalWeek\(\)[\s\S]*?\nfunction setCalView/)[0];

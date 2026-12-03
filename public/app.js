@@ -1744,7 +1744,18 @@ function renderCalMonth() {
   }
 }
 
+// Prognoza proprie calendarului: 7 zile (toata saptamana), cache 30 min. Cache-ul comun
+// _meteoCache are 3 sau 5 zile (cererea scurta de la pornire) → doar rezerva.
+var _calForecast = null;
+var _calForecastTs = 0;
+var CAL_FORECAST_URL =
+  "https://api.open-meteo.com/v1/forecast?latitude=" +
+  LIVADA_LAT +
+  "&longitude=" +
+  LIVADA_LON +
+  "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code&timezone=Europe/Bucharest&forecast_days=7";
 function calForecastDaily() {
+  if (_calForecast && _calForecast.daily) return _calForecast.daily;
   return _meteoCache && _meteoCache.daily ? _meteoCache.daily : null;
 }
 function calMeteoHtml(mt, big) {
@@ -1920,12 +1931,16 @@ function renderCalDay() {
   $("#calEvents").innerHTML = "";
 }
 
-function setCalView(view) {
+// persist = doar alegerea din comutator; atingerea unei zile deschide Zi fara s-o salveze
+// (altfel o atingere scapata pe luna ar face calendarul sa se deschida mereu pe Zi)
+function setCalView(view, persist) {
   if (CAL_VIEWS.indexOf(view) === -1) return;
   calView = view;
-  try {
-    localStorage.setItem("livada-cal-view", view);
-  } catch (e) {}
+  if (persist !== false) {
+    try {
+      localStorage.setItem("livada-cal-view", view);
+    } catch (e) {}
+  }
   renderCalendar();
   enhanceCalendarWithMeteo();
 }
@@ -1933,7 +1948,7 @@ function calOpenDay(iso) {
   var d = calParseIso(iso);
   if (!d) return;
   calRefDate = d;
-  setCalView("day");
+  setCalView("day", false);
 }
 function calToday() {
   initCalendarDate();
@@ -5748,7 +5763,11 @@ function calLoadMeteo() {
   if (!navigator.onLine) return Promise.resolve(false);
   if (_calMeteoLoading) return _calMeteoLoading;
   var hadHist = !!calendarMeteoData;
-  var hadFc = !!calForecastDaily();
+  var fcLen = function () {
+    var f = calForecastDaily();
+    return f && Array.isArray(f.time) ? f.time.length : 0;
+  };
+  var hadFc = fcLen();
   _calMeteoLoading = (async function () {
     if (!calendarMeteoData) {
       try {
@@ -5756,10 +5775,19 @@ function calLoadMeteo() {
         if (res.ok) calendarMeteoData = await res.json();
       } catch (e) {}
     }
-    try {
-      await fetchMeteoData(true);
-    } catch (e) {}
-    return (!hadHist && !!calendarMeteoData) || (!hadFc && !!calForecastDaily());
+    if (!_calForecast || Date.now() - _calForecastTs > 1800000) {
+      try {
+        var fr = await fetchWithTimeout(CAL_FORECAST_URL, {}, 10000);
+        if (fr.ok) {
+          var fj = await fr.json();
+          if (fj && fj.daily && Array.isArray(fj.daily.time)) {
+            _calForecast = fj;
+            _calForecastTs = Date.now();
+          }
+        }
+      } catch (e) {}
+    }
+    return (!hadHist && !!calendarMeteoData) || fcLen() > hadFc;
   })();
   _calMeteoLoading.finally(function () {
     _calMeteoLoading = null;
