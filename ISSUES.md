@@ -110,3 +110,4 @@
 - **2026-12-03 — #15, AU-6-3 + AU-9-4** (merge `a61cc9e`): jurnal sincronizat pe diferenta in loturi (fara 413 la jurnale mari); microfon permis (`microphone=(self)`, productie verificata). De confirmat de Roland: dictarea 🎤 din jurnal pe telefon.
 - **2026-12-03 — #15, AU-3-1** (branch `p1-sectiuni-iy`, ADR 024): sectiunile I–Y in aplicatie, la cerere + offline. De confirmat de Roland: pe telefon, o specie → „Arată secțiunile I–Y”, apoi in mod avion alta specie.
 - **2026-12-03 — #15, AU-3-2** (merge `693cbf2`, productie verificata): A–H regenerate din MD la 11 specii (versiunea veche, scurta, inlocuita); pagina principala ~1,1 MB minificat. Ramas: AU-3-5 Zmeur Galben (decizie sursa).
+- **2026-12-03 — #15, V4-E3** (branch `p1-calendar-saptamana`): calendar pe Lună / Săptămână / Zi, ultimul P1 din ROADMAP. De confirmat de Roland: pe telefon, Calendar → Săptămână → atinge o zi → „Adaugă intervenție pe această zi”.

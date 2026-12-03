@@ -6,7 +6,7 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-03 — P1 livrate: AU-3-2 (A–H regenerate din MD la 11 specii), AU-3-1 (sectiunile I–Y in aplicatie, la cerere + offline, ADR 024), AU-6-3 (jurnal sincronizat pe diferenta), AU-9-4 (microfon pentru dictare), AU-6-4 (restaurare backup completa), AU-10-1 (minificatorul nu mai strica `calc()`), AU-11-1 (CI pe toate branch-urile + mock-uri Redis conforme). Inainte (2026-12-02, `41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto, AI in module, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: vezi `.meta/resume.yaml`.
+- **Ultima actualizare:** 2026-12-03 — P1 livrate: V4-E3 (calendar Lună / Săptămână / Zi), AU-3-2 (A–H regenerate din MD la 11 specii), AU-3-1 (sectiunile I–Y in aplicatie, la cerere + offline, ADR 024), AU-6-3 (jurnal sincronizat pe diferenta), AU-9-4 (microfon pentru dictare), AU-6-4 (restaurare backup completa), AU-10-1 (minificatorul nu mai strica `calc()`), AU-11-1 (CI pe toate branch-urile + mock-uri Redis conforme). Inainte (2026-12-02, `41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto, AI in module, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: vezi `.meta/resume.yaml`.
 
 ## Arhitectura
 

@@ -1456,15 +1456,183 @@ const TREATMENTS_CAL = [
   },
 ];
 
+// CAL-VIEW:start — vederile Lună / Săptămână / Zi (V4-E3). Functii pure (fara DOM),
+// testate in tests/calendar-view.test.js. Datele se construiesc din partile LOCALE
+// (nu toISOString = UTC, care in Romania da ziua de ieri dupa miezul noptii).
+var CAL_VIEWS = ["month", "week", "day"];
+var CAL_DAYS_FULL = [
+  "Luni",
+  "Marți",
+  "Miercuri",
+  "Joi",
+  "Vineri",
+  "Sâmbătă",
+  "Duminică",
+];
+function calIso(d) {
+  return (
+    d.getFullYear() +
+    "-" +
+    String(d.getMonth() + 1).padStart(2, "0") +
+    "-" +
+    String(d.getDate()).padStart(2, "0")
+  );
+}
+function calParseIso(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+  if (!m) return null;
+  var d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return calIso(d) === m[0] ? d : null; // respinge 2026-02-31
+}
+function calDayIndex(d) {
+  return (d.getDay() + 6) % 7; // 0 = luni ... 6 = duminica
+}
+function calWeekStart(d) {
+  var r = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  r.setDate(r.getDate() - calDayIndex(r));
+  return r;
+}
+// Urmatoarea/precedenta perioada a vederii. Luna: aceeasi zi, limitata la lungimea lunii
+// (31 ian → 28/29 feb, nu 3 mar). Zi/saptamana: setDate (corect si la schimbarea orei).
+function calShift(view, d, dir) {
+  var r = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  if (view === "month") {
+    var day = r.getDate();
+    r.setDate(1);
+    r.setMonth(r.getMonth() + dir);
+    var dim = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate();
+    r.setDate(Math.min(day, dim));
+    return r;
+  }
+  r.setDate(r.getDate() + (view === "week" ? 7 : 1) * dir);
+  return r;
+}
+// Fazele de tratament active intr-o zi (aceeasi regula ca in vederea pe luna)
+function calTreatmentsOn(list, d) {
+  var m = d.getMonth() + 1;
+  var day = d.getDate();
+  return list.filter(function (t) {
+    if (m < t.m1 || m > t.m2) return false;
+    if (m === t.m1 && t.d1 && day < t.d1) return false;
+    if (m === t.m2 && t.d2 && day > t.d2) return false;
+    return true;
+  });
+}
+// Meteo pentru o zi: prognoza Open-Meteo (`daily`, potrivire pe data, nu pe index — 3 sau 5 zile)
+// sau istoricul din cron (`livada:meteo:history`: temp_min/temp_max/description, fara weather_code).
+function calMeteoFor(iso, daily, history) {
+  if (daily && Array.isArray(daily.time)) {
+    var i = daily.time.indexOf(iso);
+    if (i !== -1) {
+      var pick = function (k) {
+        return daily[k] && daily[k][i] !== undefined ? daily[k][i] : null;
+      };
+      return {
+        src: "prognoza",
+        tmin: pick("temperature_2m_min"),
+        tmax: pick("temperature_2m_max"),
+        code: pick("weather_code"),
+        rain: pick("precipitation_sum"),
+        desc: null,
+      };
+    }
+  }
+  var h = history && typeof history === "object" ? history[iso] : null;
+  if (h && typeof h === "object") {
+    return {
+      src: "istoric",
+      tmin: typeof h.temp_min === "number" ? h.temp_min : null,
+      tmax: typeof h.temp_max === "number" ? h.temp_max : null,
+      code: null,
+      rain: null, // in istoric e ploaia din momentul rularii cron, nu totalul zilei
+      desc: typeof h.description === "string" ? h.description : null,
+    };
+  }
+  return null;
+}
+function calWeekTitle(start, months) {
+  var end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  var left =
+    start.getDate() +
+    (start.getMonth() !== end.getMonth() ? " " + months[start.getMonth()] : "") +
+    (start.getFullYear() !== end.getFullYear() ? " " + start.getFullYear() : "");
+  return (
+    left +
+    " – " +
+    end.getDate() +
+    " " +
+    months[end.getMonth()] +
+    " " +
+    end.getFullYear()
+  );
+}
+// CAL-VIEW:end
+
+var CAL_TYPE_LABELS = {
+  tratament: "💧 Tratament",
+  tundere: "✂️ Tundere",
+  fertilizare: "🌱 Fertilizare",
+  irigare: "💧 Irigare",
+  recoltare: "🍎 Recoltare",
+  observatie: "👁️ Observație",
+  altele: "📌 Altele",
+};
+function calTypeLabel(t) {
+  return CAL_TYPE_LABELS[t] || "📌 " + escapeHtml(String(t || "altele"));
+}
+
+var calView = (function () {
+  try {
+    var v = localStorage.getItem("livada-cal-view");
+    return CAL_VIEWS.indexOf(v) !== -1 ? v : "month";
+  } catch (e) {
+    return "month";
+  }
+})();
+var calRefDate = new Date();
 let calMonth, calYear;
 function initCalendarDate() {
-  const now = new Date();
+  var now = new Date();
+  calRefDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   calMonth = now.getMonth(); // 0-indexed
   calYear = now.getFullYear();
 }
 initCalendarDate();
 
+var _calRenderSeq = 0;
 function renderCalendar() {
+  _calRenderSeq++;
+  calMonth = calRefDate.getMonth();
+  calYear = calRefDate.getFullYear();
+  var grid = $("#calGrid");
+  var list = $("#calList");
+  var events = $("#calEvents");
+  if (!grid || !events) return;
+  // Comutatorul de vedere + etichetele sagetilor
+  document.querySelectorAll(".cal-view-btn").forEach(function (b) {
+    var on = b.getAttribute("data-view") === calView;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  var unit = { month: "Luna", week: "Săptămâna", day: "Ziua" }[calView];
+  var prev = $("#calPrev");
+  var next = $("#calNext");
+  if (prev) prev.setAttribute("aria-label", unit + " anterioară");
+  if (next) next.setAttribute("aria-label", unit + " următoare");
+  var isMonth = calView === "month";
+  grid.style.display = isMonth ? "" : "none";
+  // golita, nu doar ascunsa: contextul AI al modulului citeste textul ferestrei fara CSS
+  if (!isMonth) grid.innerHTML = "";
+  if (list) {
+    list.style.display = isMonth ? "none" : "";
+    if (isMonth) list.innerHTML = "";
+  }
+  if (calView === "week") return renderCalWeek();
+  if (calView === "day") return renderCalDay();
+  renderCalMonth();
+}
+
+function renderCalMonth() {
   const title = $("#calTitle");
   const grid = $("#calGrid");
   const events = $("#calEvents");
@@ -1497,21 +1665,14 @@ function renderCalendar() {
     }
   });
 
-  // Day cells
-  const monthNum = calMonth + 1;
+  // Day cells — atingerea unei zile deschide vederea Zi (delegat in calInitInteractions)
   for (let d = 1; d <= daysInMonth; d++) {
     const isToday =
       d === today.getDate() &&
       calMonth === today.getMonth() &&
       calYear === today.getFullYear();
-    const hasEvent = TREATMENTS_CAL.some((t) => {
-      const from = t.m1,
-        to = t.m2;
-      if (monthNum < from || monthNum > to) return false;
-      if (monthNum === from && t.d1 && d < t.d1) return false;
-      if (monthNum === to && t.d2 && d > t.d2) return false;
-      return true;
-    });
+    const hasEvent =
+      calTreatmentsOn(TREATMENTS_CAL, new Date(calYear, calMonth, d)).length > 0;
     var hasJ = !!jByDay[d];
     // V7: dot colorat per tip interventie
     var dotHtml = "";
@@ -1530,7 +1691,7 @@ function renderCalendar() {
           : types.some(function (t) {
                 return t === "fertilizare";
               })
-            ? "#3b82f6"
+            ? "var(--info)"
             : "var(--warning)";
       var cnt = jByDay[d].length;
       dotHtml =
@@ -1544,13 +1705,19 @@ function renderCalendar() {
           : "") +
         "</span>";
     }
+    var iso = calIso(new Date(calYear, calMonth, d));
     html +=
-      '<div class="cal-day' +
+      '<div class="cal-day clickable' +
       (isToday ? " today" : "") +
       (hasEvent ? " has-event" : "") +
-      '"' +
-      (hasJ ? ' onclick="showDayJournal(' + d + ')"' : "") +
-      ">" +
+      '" role="button" tabindex="0" data-cal-day="' +
+      iso +
+      '" aria-label="' +
+      d +
+      " " +
+      MONTHS_RO[calMonth] +
+      (hasJ ? ", " + jByDay[d].length + " intervenții" : "") +
+      '">' +
       d +
       dotHtml +
       "</div>";
@@ -1558,6 +1725,7 @@ function renderCalendar() {
   grid.innerHTML = html;
 
   // Events for this month
+  const monthNum = calMonth + 1;
   const monthEvents = TREATMENTS_CAL.filter(
     (t) => monthNum >= t.m1 && monthNum <= t.m2,
   );
@@ -1575,22 +1743,264 @@ function renderCalendar() {
       '<p style="color:var(--text-dim);text-align:center;padding:20px;">Niciun tratament planificat luna aceasta.</p>';
   }
 }
+
+function calForecastDaily() {
+  return _meteoCache && _meteoCache.daily ? _meteoCache.daily : null;
+}
+function calMeteoHtml(mt, big) {
+  if (!mt || (mt.tmin === null && mt.tmax === null && !mt.desc)) return "";
+  var t =
+    mt.tmin !== null && mt.tmax !== null
+      ? Math.round(mt.tmin) + "° / " + Math.round(mt.tmax) + "°"
+      : "";
+  var icon = mt.code !== null && mt.code !== undefined ? wmoEmoji(mt.code) + " " : "";
+  var desc =
+    mt.code !== null && mt.code !== undefined
+      ? WMO_CODES[mt.code] || ""
+      : mt.desc || "";
+  var rain =
+    mt.rain !== null && mt.rain > 0
+      ? " · 🌧️ " + Math.round(mt.rain * 10) / 10 + " mm"
+      : "";
+  if (!big) return icon + t + rain;
+  return (
+    '<div class="cal-day-meteo">' +
+    '<div style="font-size:1.6rem;line-height:1;">' +
+    (icon || "🌡️") +
+    "</div><div><strong>" +
+    (t || "") +
+    "</strong>" +
+    rain +
+    "<br><span>" +
+    escapeHtml(desc) +
+    (mt.src === "prognoza" ? " (prognoză)" : " (înregistrat)") +
+    "</span></div></div>"
+  );
+}
+
+function renderCalWeek() {
+  var start = calWeekStart(calRefDate);
+  $("#calTitle").textContent = calWeekTitle(start, MONTHS_RO);
+  var todayIso = todayLocal();
+  var journal = getJurnalEntries();
+  var daily = calForecastDaily();
+  var phases = [];
+  var html = "";
+  for (var i = 0; i < 7; i++) {
+    var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    var iso = calIso(d);
+    calTreatmentsOn(TREATMENTS_CAL, d).forEach(function (t) {
+      if (phases.indexOf(t) === -1) phases.push(t);
+    });
+    var dayJ = journal.filter(function (e) {
+      return e.date === iso;
+    });
+    var meteo = calMeteoHtml(calMeteoFor(iso, daily, calendarMeteoData), false);
+    var jHtml = dayJ.length
+      ? dayJ
+          .slice(0, 3)
+          .map(function (e) {
+            return (
+              '<div class="cwd-j">' +
+              calTypeLabel(e.type) +
+              (e.note ? ": " + escapeHtml(String(e.note).slice(0, 60)) : "") +
+              "</div>"
+            );
+          })
+          .join("") +
+        (dayJ.length > 3
+          ? '<div class="cwd-j">+ încă ' + (dayJ.length - 3) + "</div>"
+          : "")
+      : '<div class="cwd-empty">Fără intervenții</div>';
+    html +=
+      '<div class="cal-week-day' +
+      (iso === todayIso ? " today" : "") +
+      (iso < todayIso ? " past" : "") +
+      '" role="button" tabindex="0" data-cal-day="' +
+      iso +
+      '" aria-label="' +
+      CAL_DAYS_FULL[i] +
+      " " +
+      d.getDate() +
+      " " +
+      MONTHS_RO[d.getMonth()] +
+      (dayJ.length ? ", " + dayJ.length + " intervenții" : "") +
+      '">' +
+      '<div class="cwd-date"><span class="cwd-name">' +
+      DAYS_RO[i] +
+      '</span><span class="cwd-num">' +
+      d.getDate() +
+      "</span></div>" +
+      '<div class="cwd-body">' +
+      (meteo ? '<div class="cwd-meteo">' + meteo + "</div>" : "") +
+      jHtml +
+      "</div></div>";
+  }
+  $("#calList").innerHTML = html;
+  $("#calEvents").innerHTML = phases.length
+    ? '<h4 style="color:var(--accent);margin-bottom:8px;">Tratamente săptămâna aceasta:</h4>' +
+      phases
+        .map(function (t) {
+          return (
+            '<div class="cal-event-item" style="border-color:' +
+            t.color +
+            '"><strong>' +
+            t.label +
+            "</strong><br>" +
+            t.desc +
+            "</div>"
+          );
+        })
+        .join("")
+    : '<p style="color:var(--text-dim);text-align:center;padding:12px;">Niciun tratament planificat săptămâna aceasta.</p>';
+}
+
+function renderCalDay() {
+  var d = calRefDate;
+  var iso = calIso(d);
+  $("#calTitle").textContent =
+    CAL_DAYS_FULL[calDayIndex(d)] +
+    ", " +
+    d.getDate() +
+    " " +
+    MONTHS_RO[d.getMonth()] +
+    " " +
+    d.getFullYear();
+  var mt = calMeteoFor(iso, calForecastDaily(), calendarMeteoData);
+  var phases = calTreatmentsOn(TREATMENTS_CAL, d);
+  var dayJ = getJurnalEntries().filter(function (e) {
+    return e.date === iso;
+  });
+  var html =
+    '<div class="cal-day-detail">' +
+    (calMeteoHtml(mt, true) ||
+      '<p class="cwd-empty">Fără date meteo pentru această zi' +
+        (navigator.onLine ? "" : " (fără internet)") +
+        ".</p>") +
+    '<h4 style="color:var(--accent);margin:14px 0 8px;">Tratamente în perioada asta</h4>' +
+    (phases.length
+      ? phases
+          .map(function (t) {
+            return (
+              '<div class="cal-event-item" style="border-color:' +
+              t.color +
+              '"><strong>' +
+              t.label +
+              "</strong><br>" +
+              t.desc +
+              "</div>"
+            );
+          })
+          .join("")
+      : '<p class="cwd-empty">Niciun tratament planificat.</p>') +
+    '<h4 style="color:var(--warning);margin:14px 0 8px;">Intervenții (' +
+    dayJ.length +
+    ")</h4>" +
+    (dayJ.length
+      ? dayJ
+          .map(function (e) {
+            return (
+              '<div class="cal-event-item" style="border-color:var(--warning);"><strong>' +
+              calTypeLabel(e.type) +
+              "</strong>" +
+              (e.species
+                ? " · " + escapeHtml(SPECIES[e.species] || String(e.species))
+                : "") +
+              (e.treeId ? " · pom " + escapeHtml(String(e.treeId)) : "") +
+              (e.note ? "<br>" + escapeHtml(String(e.note)) : "") +
+              (e.kg ? "<br>Recoltă: " + escapeHtml(String(e.kg)) + " kg" : "") +
+              "</div>"
+            );
+          })
+          .join("")
+      : '<p class="cwd-empty">Nicio intervenție înregistrată.</p>') +
+    '<button type="button" class="btn btn-primary cal-add-j" onclick="calAddJournal()">➕ Adaugă intervenție pe această zi</button>' +
+    "</div>";
+  $("#calList").innerHTML = html;
+  $("#calEvents").innerHTML = "";
+}
+
+function setCalView(view) {
+  if (CAL_VIEWS.indexOf(view) === -1) return;
+  calView = view;
+  try {
+    localStorage.setItem("livada-cal-view", view);
+  } catch (e) {}
+  renderCalendar();
+  enhanceCalendarWithMeteo();
+}
+function calOpenDay(iso) {
+  var d = calParseIso(iso);
+  if (!d) return;
+  calRefDate = d;
+  setCalView("day");
+}
+function calToday() {
+  initCalendarDate();
+  renderCalendar();
+  enhanceCalendarWithMeteo();
+}
+// Jurnalul se deschide PESTE calendar doar daca acesta se inchide intai (modal-jurnal e
+// inaintea modal-calendar in pagina, acelasi z-index) → inchidem calendarul, apoi data e precompletata.
+function calAddJournal() {
+  var iso = calIso(calRefDate);
+  closeModal("calendar");
+  openModal("jurnal");
+  setTimeout(function () {
+    var dateEl = document.getElementById("jurnalDate");
+    if (dateEl) dateEl.value = iso;
+    var noteEl = document.getElementById("jurnalNote");
+    if (noteEl) noteEl.focus();
+  }, 60);
+}
 var _calNavTimer;
 function calNav(dir) {
   clearTimeout(_calNavTimer);
   _calNavTimer = setTimeout(function () {
-    calMonth += dir;
-    if (calMonth < 0) {
-      calMonth = 11;
-      calYear--;
-    }
-    if (calMonth > 11) {
-      calMonth = 0;
-      calYear++;
-    }
+    calRefDate = calShift(calView, calRefDate, dir);
     renderCalendar();
+    enhanceCalendarWithMeteo();
   }, CAL_NAV_DEBOUNCE_MS);
 }
+// Atingere pe o zi (luna/saptamana) → vederea Zi; tastatura Enter/Spatiu; glisare stanga/dreapta
+// = perioada urmatoare/precedenta. Ascultatorii stau pe .modal-body (stabil, nu e re-randat).
+(function calInitInteractions() {
+  var body = document.querySelector("#modal-calendar .modal-body");
+  if (!body) return;
+  body.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-cal-day]");
+    if (el) calOpenDay(el.getAttribute("data-cal-day"));
+  });
+  body.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var el = e.target.closest && e.target.closest("[data-cal-day]");
+    if (!el) return;
+    e.preventDefault();
+    calOpenDay(el.getAttribute("data-cal-day"));
+  });
+  var sx = null;
+  var sy = null;
+  body.addEventListener(
+    "touchstart",
+    function (e) {
+      if (e.touches.length !== 1) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    },
+    { passive: true },
+  );
+  body.addEventListener(
+    "touchend",
+    function (e) {
+      if (sx === null) return;
+      var dx = e.changedTouches[0].clientX - sx;
+      var dy = e.changedTouches[0].clientY - sy;
+      sx = sy = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) calNav(dx < 0 ? 1 : -1);
+    },
+    { passive: true },
+  );
+})();
 
 // ====== RECOLTA SUMMARY ======
 function renderRecoltaSummary(selectedYear) {
@@ -1676,43 +2086,6 @@ function renderRecoltaSummary(selectedYear) {
     ' kg</td><td style="text-align:right;">' +
     entries.length +
     "</td></tr></table></div>";
-}
-
-// ====== CALENDAR JOURNAL OVERLAY ======
-function showDayJournal(day) {
-  var monthStr = String(calMonth + 1).padStart(2, "0");
-  var dateStr = calYear + "-" + monthStr + "-" + String(day).padStart(2, "0");
-  var entries = getJurnalEntries().filter(function (e) {
-    return e.date === dateStr;
-  });
-  var events = document.getElementById("calEvents");
-  if (!events || entries.length === 0) return;
-  var typeLabels = {
-    tratament: "\uD83D\uDCA7",
-    tundere: "\u2702\uFE0F",
-    fertilizare: "\uD83C\uDF31",
-    irigare: "\uD83D\uDCA7",
-    recoltare: "\uD83C\uDF4E",
-    observatie: "\uD83D\uDC41\uFE0F",
-    altele: "\uD83D\uDCCC",
-  };
-  events.innerHTML +=
-    '<h4 style="color:var(--warning);margin:16px 0 8px;">\uD83D\uDCDD Interven\u021Bii pe ' +
-    dateStr +
-    ":</h4>" +
-    entries
-      .map(function (e) {
-        return (
-          '<div class="cal-event-item" style="border-color:var(--warning);"><strong>' +
-          (typeLabels[e.type] || "\uD83D\uDCCC") +
-          " " +
-          escapeHtml(e.type) +
-          "</strong><br>" +
-          escapeHtml(e.note) +
-          "</div>"
-        );
-      })
-      .join("");
 }
 
 // ====== WMO CODES (Open-Meteo) ======
@@ -5364,30 +5737,53 @@ function showTokenSetup() {
 
 // ====== SMART CALENDAR ENHANCEMENT ======
 var calendarMeteoData = null;
-async function enhanceCalendarWithMeteo() {
-  if (!navigator.onLine) return;
-  if (!calendarMeteoData) {
-    try {
-      var res = await fetchWithTimeout("/api/meteo-history?days=90", {}, 10000);
-      if (res.ok) calendarMeteoData = await res.json();
-    } catch (e) {
-      return;
+var _calMeteoLoading = null;
+function calIsOpen() {
+  var ov = document.getElementById("modal-calendar");
+  return !!ov && ov.classList.contains("open");
+}
+// Istoricul (90 de zile, din cron) + prognoza (Open-Meteo, cache 5 min). true = au venit date noi.
+// Offline → false: vederile se randeaza complet si fara meteo.
+function calLoadMeteo() {
+  if (!navigator.onLine) return Promise.resolve(false);
+  if (_calMeteoLoading) return _calMeteoLoading;
+  var hadHist = !!calendarMeteoData;
+  var hadFc = !!calForecastDaily();
+  _calMeteoLoading = (async function () {
+    if (!calendarMeteoData) {
+      try {
+        var res = await fetchWithTimeout("/api/meteo-history?days=90", {}, 10000);
+        if (res.ok) calendarMeteoData = await res.json();
+      } catch (e) {}
     }
+    try {
+      await fetchMeteoData(true);
+    } catch (e) {}
+    return (!hadHist && !!calendarMeteoData) || (!hadFc && !!calForecastDaily());
+  })();
+  _calMeteoLoading.finally(function () {
+    _calMeteoLoading = null;
+  });
+  return _calMeteoLoading;
+}
+var _calDecoratedSeq = -1;
+async function enhanceCalendarWithMeteo() {
+  var changed = await calLoadMeteo();
+  // Dupa await vederea se poate schimba: Saptamana/Zi se re-randeaza cu meteo, Luna se decoreaza
+  if (calView !== "month") {
+    if (changed && calIsOpen()) renderCalendar();
+    return;
   }
   if (!calendarMeteoData || Object.keys(calendarMeteoData).length === 0) return;
+  if (_calDecoratedSeq === _calRenderSeq) return; // aceeasi randare decorata deja (apeluri suprapuse)
+  _calDecoratedSeq = _calRenderSeq;
   // Add weather icons to past calendar days
   var calGrid = document.getElementById("calGrid");
   if (!calGrid) return;
-  var days = calGrid.querySelectorAll(".cal-day:not(.empty)");
+  var days = calGrid.querySelectorAll(".cal-day[data-cal-day]");
   days.forEach(function (dayEl) {
-    var dayNum = parseInt(dayEl.textContent);
-    if (isNaN(dayNum)) return;
-    var dateStr =
-      calYear +
-      "-" +
-      String(calMonth + 1).padStart(2, "0") +
-      "-" +
-      String(dayNum).padStart(2, "0");
+    // data-cal-day, nu textContent (care include si numarul de interventii: „15” + „2” = 152)
+    var dateStr = dayEl.getAttribute("data-cal-day");
     var meteo = calendarMeteoData[dateStr];
     if (meteo) {
       dayEl.title = meteo.temp + "\u00B0C, " + meteo.description;
