@@ -68,3 +68,15 @@ describe("artefactul minificat din public/index.html", () => {
     expect(out.length).toBeLessThan(SOURCE.length);
   });
 });
+
+// AU-10-3: scripturile inline nu mai sunt atinse (pasul vechi stergea `//…` → rupea URL-urile)
+describe("scripturile inline raman neatinse", () => {
+  it("un <script> cu URL si comentariu iese identic", () => {
+    const js = '<script>var u = "https://x.ro/a"; // nota\nvar b = 1;</script>';
+    expect(minifyHtml("<p>x</p>\n" + js)).toContain(js);
+  });
+  it("minify-lib nu mai exporta minificatorul JS", async () => {
+    const lib = await import("../scripts/minify-lib.js");
+    expect(lib.minifyInlineJs).toBeUndefined();
+  });
+});

@@ -16,16 +16,10 @@ export function minifyCss(css) {
   return minified.trim();
 }
 
-// JS inline: neschimbat fata de versiunea veche (riscul pasului `//…` e AU-10-3, P2;
-// azi nu exista niciun <script> inline fara atribute in index.html).
-export function minifyInlineJs(js) {
-  let minified = js.replace(/\/\*[\s\S]*?\*\//g, "");
-  minified = minified.replace(/\/\/.*$/gm, "");
-  minified = minified.replace(/\s+/g, " ");
-  minified = minified.replace(/\s*([=(){};:,[\]])\s*/g, "$1");
-  minified = minified.replace(/\s\s+/g, " ");
-  return minified.trim();
-}
+// AU-10-3: pasul de minificare JS inline a fost scos. Stergea `//…` pana la capatul randului
+// (rupea orice sir sau URL cu `//`, ex. "https://…") si colapsa spatiile fara sa stie de siruri.
+// Regula proiectului: JS nou doar in app.js (niciun <script> inline) → nimic de castigat aici;
+// orice <script> ramas in index.html trece neatins.
 
 // Intreg documentul. `log` primeste mesajele de progres (CLI-ul trimite console.log).
 export function minifyHtml(html, log = () => {}) {
@@ -33,12 +27,6 @@ export function minifyHtml(html, log = () => {}) {
     const minified = minifyCss(css);
     log(`[MINIFY] CSS: ${css.length} → ${minified.length} bytes`);
     return `<style>${minified}</style>`;
-  });
-
-  out = out.replace(/<script>([\s\S]*?)<\/script>/g, (match, js) => {
-    const minified = minifyInlineJs(js);
-    log(`[MINIFY] JS: ${js.length} → ${minified.length} bytes`);
-    return `<script>${minified}</script>`;
   });
 
   // Spatii intre taguri
