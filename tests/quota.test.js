@@ -145,3 +145,36 @@ describe("getHealthStatus", () => {
     expect(await getHealthStatus()).toEqual({ error: "health_unavailable" });
   });
 });
+
+// AU-5-4: Plant.id = credite totale, nu zilnice
+describe("contorul Plant.id (credite totale)", () => {
+  it("cheie fara data; lipsa = 29 folosite (21 ramase); 50 → blocat", async () => {
+    mockKv.get.mockResolvedValueOnce(null);
+    expect(await isOverQuota("plant_id")).toBe(false);
+    expect(mockKv.get.mock.calls[0][0]).toBe("ai-quota:plant_id:total");
+    mockKv.get.mockResolvedValueOnce(upstash("50"));
+    expect(await isOverQuota("plant_id")).toBe(true);
+  });
+  it("inregistrarea porneste de la 29 (SET NX), apoi INCR, fara expirare", async () => {
+    await recordAiCalls([{ provider: "plant_id", ok: true }]);
+    expect(mockPipeline.set).toHaveBeenCalledWith("ai-quota:plant_id:total", 29, { nx: true });
+    expect(mockPipeline.incr).toHaveBeenCalledWith("ai-quota:plant_id:total");
+    expect(mockPipeline.expire).not.toHaveBeenCalledWith("ai-quota:plant_id:total", expect.anything());
+  });
+  it("apel esuat la Plant.id nu consuma credit (doar starea se salveaza)", async () => {
+    await recordAiCalls([{ provider: "plant_id", ok: false, err: "HTTP 500" }]);
+    expect(mockPipeline.incr).not.toHaveBeenCalled();
+    expect(mockPipeline.set).toHaveBeenCalledWith(
+      "ai-health:plant_id",
+      expect.objectContaining({ ok: false, err: "HTTP 500" }),
+      expect.anything(),
+    );
+  });
+  it("starea arata 29/50 cand cheia lipseste, cu avertizare (prag 60%)", async () => {
+    mockKv.mget.mockResolvedValueOnce(Object.keys(QUOTA_LIMITS).map(() => null));
+    const st = await getQuotaStatus();
+    expect(st.plant_id).toMatchObject({ used: 29, limit: 50, warning: false });
+    mockKv.mget.mockResolvedValueOnce(Object.keys(QUOTA_LIMITS).map((p) => (p === "plant_id" ? 30 : null)));
+    expect((await getQuotaStatus()).plant_id.warning).toBe(true);
+  });
+});

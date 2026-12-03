@@ -16,7 +16,9 @@ export const QUOTA_LIMITS = {
   groq: { daily: 1000, warn: 0.85, label: "Groq (text)" },
   groq_vision: { daily: 1000, warn: 0.85, label: "Groq Qwen 3.8 (poze)" },
   plantnet: { daily: 500, warn: 0.8, label: "PlantNet" },
-  plant_id: { daily: 50, warn: 0.6, label: "Plant.ID (credite totale)" },
+  // AU-5-4: Plant.id are 50 de credite TOTALE (nu se reseteaza) → contor fara data si fara expirare,
+  // pornit de la 29 folosite (21 ramase, verificat in contul Plant.id la auditul 2026-12-02).
+  plant_id: { daily: 50, total: true, initialUsed: 29, warn: 0.6, label: "Plant.ID (credite totale)" },
 };
 
 const HEALTH_TTL = 14 * 24 * 3600;
@@ -42,7 +44,15 @@ function errCategory(err) {
   return "eroare";
 }
 
-const quotaKey = (provider, day = todayRomania()) => `ai-quota:${provider}:${day}`;
+const quotaKey = (provider, day = todayRomania()) =>
+  QUOTA_LIMITS[provider]?.total ? `ai-quota:${provider}:total` : `ai-quota:${provider}:${day}`;
+// valoarea citita din Redis; cheia lipsa la un contor total = punctul de pornire (initialUsed)
+const usedFrom = (provider, raw) =>
+  raw === null || raw === undefined
+    ? QUOTA_LIMITS[provider]?.total
+      ? QUOTA_LIMITS[provider].initialUsed || 0
+      : 0
+    : Number(raw) || 0;
 const healthKey = (provider) => `ai-health:${provider}`;
 
 function withTimeout(promise, label) {
@@ -60,7 +70,7 @@ export async function isOverQuota(provider) {
   if (!limit || !limit.daily) return false;
   try {
     const used = await withTimeout(Redis.fromEnv().get(quotaKey(provider)), "Quota get");
-    return (Number(used) || 0) >= limit.daily;
+    return usedFrom(provider, used) >= limit.daily;
   } catch {
     return false;
   }
@@ -77,7 +87,17 @@ export async function recordAiCalls(attempts) {
     const last = {};
     for (const a of attempts) {
       if (!a || !a.provider) continue;
-      if (QUOTA_LIMITS[a.provider]) {
+      const lim = QUOTA_LIMITS[a.provider];
+      if (lim?.total) {
+        // doar apelurile reusite consuma credite; prima scriere porneste de la initialUsed (NX),
+        // apoi +1; fara expirare
+        if (!a.ok) {
+          last[a.provider] = a;
+          continue;
+        }
+        pipeline.set(quotaKey(a.provider), lim.initialUsed || 0, { nx: true });
+        pipeline.incr(quotaKey(a.provider));
+      } else if (lim) {
         pipeline.incr(quotaKey(a.provider));
         pipeline.expire(quotaKey(a.provider), 26 * 3600);
       }
@@ -104,7 +124,7 @@ export async function getQuotaStatus() {
     const providers = Object.keys(QUOTA_LIMITS);
     const values = await withTimeout(kv.mget(...providers.map((p) => quotaKey(p))), "Quota mget");
     providers.forEach((provider, i) => {
-      const used = Number(values[i]) || 0;
+      const used = usedFrom(provider, values[i]);
       const lim = QUOTA_LIMITS[provider];
       out[provider] = {
         used,

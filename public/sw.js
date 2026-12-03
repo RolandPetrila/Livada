@@ -34,7 +34,35 @@ function precacheSpecii() {
     .catch(() => {});
 }
 
-// === INSTALL: assets statice + fragmentele I–Y (NU HTML-ul principal) ===
+// AU-7-1: aplicatia (HTML + app.js + DOMPurify) intra in memoria offline chiar la instalare —
+// inainte, dupa prima vizita sau dupa o actualizare (activate sterge cache-ul vechi), aplicatia
+// nu pornea offline pana la urmatoarea incarcare online. Fiecare fisier separat si ne-fatal:
+// un esec nu blocheaza instalarea (fisierul intra oricum in cache la urmatoarea cerere).
+// DOMPurify se cere CORS (ca tag-ul cu crossorigin="anonymous") → verificarea SRI trece si offline.
+const APP_SHELL = [
+  ["/", {}],
+  ["/app.js", {}],
+  [
+    "https://cdn.jsdelivr.net/npm/dompurify@3.3.3/dist/purify.min.js",
+    { mode: "cors", credentials: "omit" },
+  ],
+];
+function precacheAppShell() {
+  return caches
+    .open(STATIC_CACHE)
+    .then((cache) =>
+      Promise.all(
+        APP_SHELL.map(([url, opts]) =>
+          fetch(url, Object.assign({ cache: "no-cache" }, opts))
+            .then((r) => (r.ok ? cache.put(url, r) : null))
+            .catch(() => null),
+        ),
+      ),
+    )
+    .catch(() => {});
+}
+
+// === INSTALL: assets statice + aplicatia (AU-7-1) + fragmentele I–Y ===
 self.addEventListener("install", (event) => {
   event.waitUntil(
     Promise.all([
@@ -48,6 +76,7 @@ self.addEventListener("install", (event) => {
             "/manifest.json",
           ]),
         ),
+      precacheAppShell(),
       precacheSpecii(),
     ]).then(() => self.skipWaiting()),
   );
@@ -179,8 +208,15 @@ self.addEventListener("fetch", (event) => {
       .catch(() =>
         caches
           .match(event.request)
-          .then((r) => r || caches.match("/"))
-          .then((r) => r || caches.match("/index.html"))
+          .then((r) => {
+            if (r) return r;
+            // pagina principala doar pentru navigare; un script/stil lipsa (ex. Speed Insights)
+            // primea HTML-ul → „Unexpected token '<'” in consola, offline
+            if (event.request.mode !== "navigate") {
+              return new Response("", { status: 504, statusText: "offline" });
+            }
+            return caches.match("/").then((h) => h || caches.match("/index.html"));
+          })
           .then(
             (r) =>
               r ||
@@ -220,6 +256,34 @@ self.addEventListener("push", (event) => {
       vibrate,
       data: { url: data.url || "/", severity },
     }),
+  );
+});
+
+// AU-8-4: browserul a reinnoit abonamentul (cheie expirata etc.) → anunta serverul: noul abonament
+// se adauga, cel vechi se scoate (altfel alertele s-ar trimite la un endpoint mort).
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const post = (body) =>
+    fetch("/api/push-subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+  event.waitUntil(
+    (event.newSubscription
+      ? Promise.resolve(event.newSubscription)
+      : event.oldSubscription && event.oldSubscription.options
+        ? self.registration.pushManager.subscribe(event.oldSubscription.options)
+        : Promise.resolve(null)
+    )
+      .then((sub) =>
+        Promise.all([
+          sub ? post({ subscription: sub.toJSON() }) : null,
+          event.oldSubscription
+            ? post({ action: "unsubscribe", subscription: event.oldSubscription.toJSON() })
+            : null,
+        ]),
+      )
+      .catch(() => {}),
   );
 });
 

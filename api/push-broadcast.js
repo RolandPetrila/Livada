@@ -13,12 +13,19 @@ const SENT_KEY_PREFIX = "livada:push-sent:"; // dedup server-side 24h
 
 // M5 dedupe: evita sa trimitem de 24x/zi aceeasi alerta (un per ora).
 // Cheia: `livada:push-sent:<type>:<date>` cu TTL 24h.
-async function wasSentToday(kv, type, date) {
-  const k = `${SENT_KEY_PREFIX}${type}:${date}`;
-  const existing = await kv.get(k);
-  if (existing) return true;
-  await kv.set(k, 1, { ex: 24 * 3600 });
-  return false;
+// AU-8-3: cheia se rezerva atomic (SET NX — doua rulari simultane nu trimit de doua ori) si se
+// ELIBEREAZA daca alerta n-a ajuns la nimeni (0 abonati / toate trimiterile esuate). Inainte se
+// scria inainte de trimitere → un esec sau 0 abonati bloca alerta 24 h.
+const sentKey = (type, date) => `${SENT_KEY_PREFIX}${type}:${date}`;
+async function claimAlert(kv, type, date) {
+  const r = await kv.set(sentKey(type, date), 1, { nx: true, ex: 24 * 3600 });
+  return r === "OK";
+}
+async function releaseAlerts(kv, list) {
+  if (list.length === 0) return;
+  try {
+    await kv.del(...list.map((a) => sentKey(a.type, a.date)));
+  } catch {}
 }
 
 function readJsonBody(req) {
@@ -109,8 +116,7 @@ export default async function handler(req, res) {
   for (const a of alerts) {
     if (!a?.type || !a?.body) continue;
     const date = a.date || new Date().toISOString().slice(0, 10);
-    const already = await wasSentToday(kv, a.type, date);
-    if (!already) {
+    if (await claimAlert(kv, a.type, date)) {
       alertsToSend.push({
         ...a,
         date,
@@ -144,6 +150,7 @@ export default async function handler(req, res) {
   const subs = entries.map((e) => e.sub);
 
   if (subs.length === 0) {
+    await releaseAlerts(kv, alertsToSend);
     res
       .status(200)
       .json({ ok: true, sent: 0, skipped: 0, reason: "no_subscribers" });
@@ -153,8 +160,10 @@ export default async function handler(req, res) {
   let sent = 0;
   let removed = 0;
   const toRemove = [];
+  const notDelivered = [];
 
   for (const alert of alertsToSend) {
+    const sentBefore = sent;
     const payload = JSON.stringify({
       title: alert.title || "Livada Mea — alerta",
       body: alert.body,
@@ -182,7 +191,10 @@ export default async function handler(req, res) {
         console.warn("push-broadcast send err:", err?.statusCode, err?.message);
       }
     }
+    if (sent === sentBefore) notDelivered.push(alert);
   }
+  // alerta care n-a ajuns la niciun telefon se poate reincerca la urmatoarea rulare a cron-ului
+  await releaseAlerts(kv, notDelivered);
 
   // Cleanup subscription-uri moarte
   if (toRemove.length > 0) {

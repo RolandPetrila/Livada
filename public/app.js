@@ -5546,9 +5546,12 @@ function toggleLivadaNotif() {
   if (localStorage.getItem("livada-notif-disabled") === "1") {
     localStorage.removeItem("livada-notif-disabled");
     showToast("Notificari activate!");
+    livadaEnsurePushSubscription().catch(function () {});
   } else {
     localStorage.setItem("livada-notif-disabled", "1");
     showToast("Notificari dezactivate.");
+    // AU-8-4: si serverul trebuie sa afle — altfel alertele push ar veni in continuare
+    livadaPushUnsubscribe().catch(function () {});
   }
   updateNotifBtn();
 }
@@ -7134,6 +7137,32 @@ async function livadaEnsurePushSubscription() {
       },
       5000,
     );
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: "error", error: e && e.message };
+  }
+}
+
+// AU-8-4: dezabonare reala — serverul scoate abonamentul (dupa endpoint), apoi browserul il anuleaza.
+// Ordinea conteaza: dupa unsubscribe() endpoint-ul nu mai poate fi citit.
+async function livadaPushUnsubscribe() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return { ok: false, reason: "unsupported" };
+  }
+  try {
+    var reg = await navigator.serviceWorker.ready;
+    var sub = await reg.pushManager.getSubscription();
+    if (!sub) return { ok: true, reason: "no_subscription" };
+    await fetchWithTimeout(
+      "/api/push-subscribe",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "unsubscribe", subscription: { endpoint: sub.endpoint } }),
+      },
+      5000,
+    ).catch(function () {});
+    await sub.unsubscribe();
     return { ok: true };
   } catch (e) {
     return { ok: false, reason: "error", error: e && e.message };

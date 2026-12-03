@@ -305,7 +305,13 @@ Fii concis, practic, cu informatii pe care un pomicultor le poate aplica imediat
     // ── Plant.id — DOAR daca nici AI-ul vision, nici Pl@ntNet n-au raspuns.
     // Free tier = 50 credite TOTAL (nu se reincarca); v2 identifica doar specia, ca Pl@ntNet.
     let plantIdInfo = null;
-    if (!vision && !plantNetInfo && PLANT_ID_KEY && deadline - Date.now() > 6000) {
+    if (
+      !vision &&
+      !plantNetInfo &&
+      PLANT_ID_KEY &&
+      deadline - Date.now() > 6000 &&
+      !(await isOverQuota("plant_id")) // AU-5-4: creditele totale epuizate → nu mai incercam
+    ) {
       try {
         const pid = await callPlantId(PLANT_ID_KEY, images, Math.min(12000, deadline - Date.now() - 1000));
         if (pid.res.ok) {
