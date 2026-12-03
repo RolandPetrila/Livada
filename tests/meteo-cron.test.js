@@ -16,7 +16,7 @@ vi.mock("@upstash/redis", () => ({
   Redis: { fromEnv: mockFromEnv },
 }));
 
-import handler from "../api/meteo-cron.js";
+import handler, { bucharestNow, frostSeason } from "../api/meteo-cron.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 function fakeReq(authHeader = "") {
@@ -31,16 +31,14 @@ function fakeReq(authHeader = "") {
   };
 }
 
-// Generate hourly times starting from now
+// Ore LOCALE (Europe/Bucharest) fara fus, de la miezul noptii de azi — exact ca Open-Meteo cu
+// `timezone=Europe/Bucharest` (AU-4-2). Definit dupa dailyDates (hoisting de functii).
 function hourlyTimes(count = 120) {
-  const times = [];
-  const base = new Date();
-  base.setMinutes(0, 0, 0);
-  for (let i = 0; i < count; i++) {
-    const d = new Date(base.getTime() + i * 3600_000);
-    times.push(d.toISOString().slice(0, 16));
-  }
-  return times;
+  const [y, m, d] = dailyDates(1)[0].split("-").map(Number);
+  const base = Date.UTC(y, m - 1, d);
+  return Array.from({ length: count }, (_, i) =>
+    new Date(base + i * 3600_000).toISOString().slice(0, 16),
+  );
 }
 
 // Generate daily dates starting from today (Europe/Bucharest — match production)
@@ -323,7 +321,8 @@ describe("meteo-cron API route", () => {
   // ── Wind alert ────────────────────────────────────────────────────────────
   it("generates wind alert when gusts >= 40 km/h", async () => {
     const gusts = Array(120).fill(10);
-    gusts[12] = 55; // strong gust
+    // ora locala curenta + 12 (orele incep la miezul noptii local, ca in Open-Meteo)
+    gusts[Number(bucharestNow().local.slice(11, 13)) + 12] = 55; // strong gust
 
     globalThis.fetch = vi.fn((url) => {
       if (
@@ -523,5 +522,91 @@ describe("meteo-cron API route", () => {
       const unique = new Set(keys);
       expect(keys.length).toBe(unique.size);
     }
+  });
+});
+
+// ── AU-4-2 / AU-4-3: ora locala si sezonul de inghet ────────────────────────
+describe("ora Romaniei si sezonul de inghet (AU-4-2, AU-4-3)", () => {
+  it("bucharestNow: ziua/ora locala, nu UTC (22:30 UTC = a doua zi in Romania)", () => {
+    const iarna = bucharestNow(new Date("2027-11-29T22:30:00Z")); // EET, UTC+2
+    expect(iarna).toMatchObject({ month: 11, day: 30, date: "2027-11-30", local: "2027-11-30T00:30" });
+    const vara = bucharestNow(new Date("2027-04-10T21:15:00Z")); // EEST, UTC+3
+    expect(vara.local).toBe("2027-04-11T00:15");
+    expect(bucharestNow(new Date("2027-01-01T10:00:00Z")).dayOfYear).toBe(1);
+    expect(bucharestNow(new Date("2027-12-31T10:00:00Z")).dayOfYear).toBe(365);
+    expect(bucharestNow(new Date("2027-04-10T21:00:00Z")).local).toBe("2027-04-11T00:00"); // nu 24:00
+  });
+
+  const at = (iso) => frostSeason(bucharestNow(new Date(iso)));
+  it("mesajul scurt (push) vizeaza aceleasi specii ca mesajul complet", () => {
+    for (const iso of [
+      "2027-04-10T09:00:00Z",
+      "2027-01-10T09:00:00Z",
+      "2027-12-05T09:00:00Z",
+      "2027-03-05T09:00:00Z",
+      "2027-07-15T09:00:00Z",
+    ]) {
+      const s = at(iso);
+      for (const sp of s.shortTarget.split("/").filter((x) => x !== "pomii")) {
+        expect(s.speciesHint, iso).toContain(sp);
+      }
+    }
+  });
+  it("benzile: activ, iarna severa, tranzitie toamna/primavara, vara", () => {
+    expect(at("2027-04-10T09:00:00Z")).toMatchObject({ band: "activ", threshold: 3.5, shortTarget: "piersic/cais" });
+    expect(at("2027-01-10T09:00:00Z")).toMatchObject({ band: "iarna-severa", threshold: -10, shortTarget: "rodiu/kaki" });
+    const toamna = at("2027-12-05T09:00:00Z");
+    expect(toamna.band).toMatch(/^tranzitie/);
+    expect(toamna.shortTarget).toBe("rodiu/kaki");
+    expect(toamna.threshold).toBeLessThan(3.5);
+    expect(toamna.threshold).toBeGreaterThan(-10);
+    expect(at("2027-03-05T09:00:00Z").shortTarget).toBe("migdal/cais/piersic");
+    expect(at("2027-07-15T09:00:00Z")).toMatchObject({ band: "vara", threshold: 3.5 });
+    // 29 nov 22:30 UTC = 30 nov in Romania → deja banda de tranzitie (cu ziua UTC era „activ”)
+    expect(at("2027-11-29T22:30:00Z").band).toMatch(/^tranzitie/);
+  });
+});
+
+describe("meteo-cron: orele Open-Meteo sunt locale (AU-4-2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.CRON_SECRET = "test-cron-secret";
+    mockFromEnv.mockReturnValue(mockKv);
+    mockKv.get.mockResolvedValue(null);
+    mockKv.set.mockResolvedValue("OK");
+    // 10 apr 2027, 21:30 UTC = 11 apr 00:30 in Romania (sezon activ, prag 3.5°C)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-04-10T21:30:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const run = async (coldIdx) => {
+    const apparent = Array(120).fill(13);
+    for (const i of coldIdx) apparent[i] = 0.5;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url) => {
+        if (url.includes("open-meteo.com/v1/forecast") && !url.includes("ecmwf_ifs025")) {
+          return mockFetchOk(makeOpenMeteoResponse({ hourly: { apparent_temperature: apparent } }));
+        }
+        return Promise.reject(new Error("skip"));
+      }),
+    );
+    const res = await handler(fakeReq("Bearer test-cron-secret"));
+    return res.json();
+  };
+
+  it("ora locala 00:00 deja inceputa (00:30) nu mai declanseaza alerta (ca UTC parea 03:00)", async () => {
+    // hourly.time incepe la 2027-04-11T00:00 local; index 0 = ora curenta, deja trecuta
+    expect(hourlyTimes(1)[0]).toBe("2027-04-11T00:00");
+    const body = await run([0]);
+    expect(body.frostAlert).toBe(false);
+  });
+  it("o ora locala viitoare cu inghet declanseaza alerta", async () => {
+    const body = await run([5]); // 05:00 local
+    expect(body.frostAlert).toBe(true);
   });
 });
