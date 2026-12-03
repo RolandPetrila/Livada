@@ -595,6 +595,7 @@ function openModal(name) {
     }
     if (name === "meteo") {
       initMeteo();
+      loadIrrigationPredictor();
       loadMeteoHistory();
     }
     var first = overlay.querySelector(
@@ -5643,6 +5644,131 @@ async function checkAlerts() {
 }
 
 // ====== METEO HISTORY ======
+// ====== V3-N12: PREDICTOR DE IRIGARE (ET0 + ploaie, bilant pe 7 + 7 zile) ======
+// Necesarul pomilor = ET0 (Open-Meteo, FAO Penman-Monteith) × Kc lunar; ploaia utila = 80% din zilele
+// cu ≥ 2 mm (sub 2 mm ramane pe frunze/se evapora). Estimare pentru o livada fara iarba intre randuri;
+// nu stie de rezerva solului → e un semnal, nu o masuratoare.
+// IRIG:start
+var IRIG_KC = { 4: 0.55, 5: 0.75, 6: 0.9, 7: 0.9, 8: 0.9, 9: 0.75, 10: 0.65 }; // FAO-56, livezi (aprox.)
+function irrigationBalance(daily, todayIso) {
+  var month = Number(String(todayIso).slice(5, 7));
+  var kc = IRIG_KC[month];
+  if (!kc) return { sezon: false, month: month };
+  var t = (daily && daily.time) || [];
+  var et = (daily && daily.et0_fao_evapotranspiration) || [];
+  var pr = (daily && daily.precipitation_sum) || [];
+  var past = { etc: 0, ploaie: 0, zile: 0 };
+  var next = { etc: 0, ploaie: 0, zile: 0 };
+  for (var i = 0; i < t.length; i++) {
+    if (et[i] === null || et[i] === undefined || et[i] === "") continue;
+    var e = Number(et[i]);
+    if (!isFinite(e)) continue;
+    var p = Number(pr[i]) || 0;
+    var util = p >= 2 ? p * 0.8 : 0;
+    var b = t[i] < todayIso ? past : next;
+    if (b.zile >= 7) continue;
+    b.etc += e * kc;
+    b.ploaie += util;
+    b.zile++;
+  }
+  function r1(x) {
+    return Math.round(x * 10) / 10;
+  }
+  var deficitTrecut = Math.max(0, past.etc - past.ploaie);
+  var deficitViitor = Math.max(0, next.etc - next.ploaie);
+  var total = deficitTrecut + deficitViitor;
+  var nivel = total < 10 ? "ok" : total < 25 ? "moderat" : "necesar";
+  return {
+    sezon: true,
+    month: month,
+    kc: kc,
+    trecut: { etc: r1(past.etc), ploaie: r1(past.ploaie), deficit: r1(deficitTrecut), zile: past.zile },
+    viitor: { etc: r1(next.etc), ploaie: r1(next.ploaie), deficit: r1(deficitViitor), zile: next.zile },
+    total: r1(total),
+    nivel: nivel,
+    // 1 mm = 1 L/m²; coroana unui pom tanar ~4 m², a unuia matur ~9 m²
+    litriTanar: Math.round(total * 4),
+    litriMatur: Math.round(total * 9),
+  };
+}
+// IRIG:end
+var IRIG_URL =
+  "https://api.open-meteo.com/v1/forecast?latitude=" +
+  LIVADA_LAT +
+  "&longitude=" +
+  LIVADA_LON +
+  "&daily=et0_fao_evapotranspiration,precipitation_sum&past_days=7&forecast_days=7&timezone=Europe/Bucharest";
+var _irigCache = null,
+  _irigCacheTs = 0;
+async function loadIrrigationPredictor() {
+  var el = document.getElementById("meteoIrigare");
+  if (!el) return;
+  var today = todayLocal();
+  var month = Number(today.slice(5, 7));
+  if (!IRIG_KC[month]) {
+    el.innerHTML =
+      '<div class="alert alert-info irig-card"><strong>💧 Udare</strong><p>Noiembrie–martie: pomii sunt în repaus, necesarul de apă nu se calculează. Revine în aprilie.</p></div>';
+    return;
+  }
+  if (!navigator.onLine && !_irigCache) {
+    el.innerHTML = "";
+    return;
+  }
+  try {
+    if (!_irigCache || Date.now() - _irigCacheTs > 30 * 60 * 1000) {
+      var res = await fetchWithTimeout(IRIG_URL, {}, 10000);
+      if (!res.ok) throw new Error("Open-Meteo " + res.status);
+      _irigCache = await res.json();
+      _irigCacheTs = Date.now();
+    }
+    var b = irrigationBalance(_irigCache.daily, today);
+    var titlu =
+      b.nivel === "ok"
+        ? "Nu e nevoie de udare"
+        : b.nivel === "moderat"
+          ? "Udare moderată în zilele următoare"
+          : "Udare necesară";
+    var cls = b.nivel === "ok" ? "alert-success" : b.nivel === "moderat" ? "alert-warning" : "alert-danger";
+    el.innerHTML =
+      '<div class="alert ' +
+      cls +
+      ' irig-card"><strong>💧 ' +
+      titlu +
+      "</strong>" +
+      "<p>Ultimele " +
+      b.trecut.zile +
+      " zile: pomii au consumat ~" +
+      b.trecut.etc +
+      " mm, ploaia utilă a adus " +
+      b.trecut.ploaie +
+      " mm → lipsă " +
+      b.trecut.deficit +
+      " mm.<br>Următoarele " +
+      b.viitor.zile +
+      " zile (prognoză): consum ~" +
+      b.viitor.etc +
+      " mm, ploaie utilă " +
+      b.viitor.ploaie +
+      " mm → lipsă " +
+      b.viitor.deficit +
+      " mm.</p>" +
+      (b.nivel === "ok"
+        ? ""
+        : "<p><strong>Total ~" +
+          b.total +
+          " L/m²</strong>: ≈ " +
+          b.litriTanar +
+          " L pentru un pom tânăr (coroană ~4 m²), ≈ " +
+          b.litriMatur +
+          " L pentru unul matur (~9 m²), împărțit în 2–3 udări pe săptămână.</p>") +
+      '<p class="irig-nota">Estimare din evapotranspirație (ET0) × coeficientul lunii (' +
+      b.kc +
+      "); nu ține cont de apa din sol — verifică și cu mâna la 10–20 cm adâncime.</p></div>";
+  } catch (e) {
+    el.innerHTML = "";
+  }
+}
+
 async function loadMeteoHistory() {
   if (!navigator.onLine) return;
   var container = document.getElementById("meteoHistory");
