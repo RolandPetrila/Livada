@@ -64,7 +64,7 @@ describe("legatura cu aplicatia", () => {
   });
   it("restaurarea (fisier sau copie) salveaza intai starea curenta in slotul pre-restaurare", () => {
     const fn = APP.match(/function applyRestore\(data, sursa\) \{[\s\S]*?\n\}/)[0];
-    expect(fn).toContain("saveAutoBackup(AUTO_BACKUP_PRE_RESTORE).then(");
+    expect(fn).toMatch(/Promise\.race\(\[\s*saveAutoBackup\(AUTO_BACKUP_PRE_RESTORE\),\s*new Promise/);
     expect(APP).toMatch(/function restoreData\(input\) \{[\s\S]*?applyRestore\(data, "fișier"\);/);
   });
 });

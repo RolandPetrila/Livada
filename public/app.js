@@ -7203,7 +7203,13 @@ function applyRestore(data, sursa) {
     )
   )
     return;
-  saveAutoBackup(AUTO_BACKUP_PRE_RESTORE).then(function () {
+  // copia de siguranta are cel mult 3 s (IndexedDB blocat nu opreste restaurarea)
+  Promise.race([
+    saveAutoBackup(AUTO_BACKUP_PRE_RESTORE),
+    new Promise(function (r) {
+      setTimeout(r, 3000);
+    }),
+  ]).then(function () {
     var failed = [];
     keys.forEach(function (k) {
       try {
