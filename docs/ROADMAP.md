@@ -21,9 +21,9 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
 | P1 | 0 + 0 (audit) |
-| P2 | 12 + 15 (audit) |
-| P3 | 21 + 10 (audit) |
-| **Total** | **33 + 25 = 58** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3 inchise 2026-12-03; AU-3-5 nou) |
+| P2 | 12 + 5 (audit) |
+| P3 | 21 + 9 (audit) |
+| **Total** | **33 + 14 = 47** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3, AU-3-5, AU-4-2, AU-4-3, AU-4-4, AU-5-4, AU-7-1, AU-8-3, AU-8-4, AU-3-4, AU-10-3, AU-11-3 inchise 2026-12-03) |
 
 ---
 
@@ -48,7 +48,7 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | V3-N12 | Predictor irigare din ET0 + ploaie | V3 P2 | PENDING — ET0 se descarca in `api/meteo-cron.js` (`et0` 10 potriviri in `api/`), dar nu exista predictor in UI | |
 | V3-N13 | Reguli de alerta personalizate (prag inghet, ploaie minima) | V3 P2 | PENDING — 0 potriviri | |
 | OPS-2 | Diagnostic foto real de pe telefon (test Roland) | ISSUES / CLAUDE.md „La start sesiune” | De facut de Roland | |
-| CONT-1 | Verificarea celor 7 probleme din auditul Gemini I–Z (2026-04-08) | Plan_Cercetare_Specii §1b | PARTIAL — #1 rezolvata (Prun.md are sectiunile I–Y, verificat cu grep pe titluri); #2–#7 [INCERT] | Se verifica in Faza 3, categoria 3 (Continut) |
+| CONT-1 | Verificarea celor 7 probleme din auditul Gemini I–Z (2026-04-08) | Plan_Cercetare_Specii §1b | PARTIAL — #1–#4, #6, #7 inchise (Afin I = AU-3-4, 2026-12-03); ramas #5 fenologia contradictorie (= CONT-3) | |
 
 ## P3
 
@@ -92,21 +92,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | P | Efort | Dovada |
 |---|---|---|---|---|
-| AU-4-2 | Ore Open-Meteo citite ca UTC (alerte/fereastra de stropit decalate 2–3 h) | P2 | S | `api/meteo-cron.js:242, 314, 463, 490, 559, 677` |
-| AU-4-3 | `shortMessage` push cu specii gresite in banda de tranzitie / vara | P2 | S | `api/meteo-cron.js:347` |
-| AU-4-4 | Badge „Cron stale” fals (prag 90 min vs cron la 120 min) | P2 | S | `api/ping.js:10` |
-| AU-5-4 | Contabilitate cote: contor Plant.id total, nu zilnic (`gemini_lite2` separat — FACUT 2026-12-02) | P2 | S | `api/_quota.js` |
 | AU-6-5 | Sincronizare pomi / stoc / costuri (modelul Marcajelor) | P2 | M | `public/app.js:7740, 8312, 8740` |
-| AU-7-1 | Precache `/`, `/app.js`, DOMPurify la instalarea SW (offline dupa prima vizita) | P2 | S | `public/sw.js:19-24` |
-| AU-8-3 | Deduplicare push marcata doar dupa trimitere reusita | P2 | S | `api/push-broadcast.js:20` |
-| AU-8-4 | Dezabonare reala (`unsubscribe` + DELETE) + `pushsubscriptionchange` | P2 | S | `public/app.js:4821`; `public/sw.js` |
 | AU-3-3 | Surse (URL) si data la sectiunile L/T/Y; preturi 2026 | P2 | M | 0 URL in `content/*.md` |
-| AU-3-5 | Zmeur Galben: tab-ul A–H si `content/Zmeur_Galben_Remontant.md` au aceeasi lungime dar ~22% din text difera (102 paragrafe din tab nu sunt in MD) — decizie care e sursa, apoi eventual in `AH_GENERATE` | P3 | S | analiza 2026-12-03 |
-| AU-3-4 | Afin sectiunea I: norma de apa + doza de acid citric unificata | P2 | S | `content/Afin.md:637, 729` |
 | AU-10-2 | Minificare `app.js` (AST/esbuild) | P2 | M | 319 641 B neminificat |
-| AU-10-3 | Pasul JS al minificatorului (sterge `//…`) — scos sau AST | P2 | S | `scripts/minify-html.js:39` |
 | AU-11-2 | Teste pe ramurile meteo-cron (49,6%) si `_auth` (42,9%) | P2 | M | coverage v8 2026-12-02 |
-| AU-11-3 | CI: build minificat pe copie + `node --check api/*.js` + Node 24 in Actions | P2 | S | `.github/workflows/test.yml:17` |
 | AU-12-1 | Monitor extern gratuit pentru cron (`/api/ping`) | P2 | S | — |
 | AU-1-1 | Etichete < 16 px (377 reguli `0.xrem`) | P3 | M | `public/index.html` |
 | AU-2-1 | Module AI deschise din meniu pe sectiuni ne-specii: eticheta „Livada (general)” | P3 | S | `public/app.js:3185, 3447, 3763` |
