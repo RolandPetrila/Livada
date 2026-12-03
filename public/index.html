@@ -807,6 +807,31 @@
         color: var(--text-dim);
         font-size: 0.8rem;
       }
+      /* V3-N13: alertele personale */
+      .alert-rules-form:not(:empty) {
+        margin-top: 12px;
+      }
+      .alert-rule-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .alert-rule-row input {
+        width: 96px;
+        min-height: 44px;
+        font-size: 16px;
+        padding: 6px 10px;
+        background: var(--bg-surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+      .alert-rule-save {
+        width: 100%;
+        min-height: 44px;
+      }
       /* V3-E8: copiile automate zilnice */
       .auto-backup-list:not(:empty) {
         margin-top: 12px;
@@ -3022,6 +3047,8 @@
                 onchange="restoreData(this)"
               /><button class="sp-tool-btn" onclick="showAutoBackups()">
                 <span class="sti">&#128339;</span> Copii automate</button
+              ><button class="sp-tool-btn" onclick="showAlertRules()">
+                <span class="sti">&#128276;</span> Alertele mele</button
               ><button class="sp-tool-btn" onclick="showTokenSetup()">
                 <span class="sti">&#128273;</span> Token API</button
               ><button
@@ -3034,6 +3061,7 @@
                 ><span id="textSizeLabel">Text normal</span>
               </button>
             </div>
+            <div id="alertRulesForm" class="alert-rules-form"></div>
             <div id="autoBackupList" class="auto-backup-list"></div>
             <div id="backupReminder" style="margin-top: 12px"></div>
           </div>

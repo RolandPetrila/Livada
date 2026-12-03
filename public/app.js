@@ -6165,6 +6165,125 @@ function getNextTreatment() {
 }
 
 // ====== DASHBOARD AZI ======
+// ====== V3-N13: ALERTE PERSONALE (praguri alese de utilizator) ======
+// Pe langa alertele serverului (praguri fixe, push): pragurile tale, verificate pe prognoza de 3 zile
+// cand deschizi aplicatia (+ notificare locala, daca notificarile sunt active). Gol = regula oprita.
+// ALERT-RULES:start
+var ALERT_RULE_DEFS = [
+  { id: "frostMin", label: "Minimă sub", unit: "°C", field: "temperature_2m_min", cmp: "le", min: -30, max: 15 },
+  { id: "heatMax", label: "Maximă peste", unit: "°C", field: "temperature_2m_max", cmp: "ge", min: 20, max: 50 },
+  { id: "rainMin", label: "Ploaie de cel puțin", unit: "mm", field: "precipitation_sum", cmp: "ge", min: 1, max: 200 },
+  { id: "windMax", label: "Vânt de cel puțin", unit: "km/h", field: "wind_speed_10m_max", cmp: "ge", min: 10, max: 150 },
+];
+// Pastreaza doar regulile cunoscute, cu numere in interval (restul = oprite)
+function sanitizeAlertRules(raw) {
+  var out = {};
+  if (!raw || typeof raw !== "object") return out;
+  ALERT_RULE_DEFS.forEach(function (d) {
+    var v = raw[d.id];
+    if (v === null || v === undefined || v === "") return;
+    var n = Number(v);
+    if (isFinite(n) && n >= d.min && n <= d.max) out[d.id] = n;
+  });
+  return out;
+}
+function evaluateAlertRules(rules, daily, todayIso) {
+  var r = sanitizeAlertRules(rules);
+  var out = [];
+  var t = (daily && daily.time) || [];
+  ALERT_RULE_DEFS.forEach(function (d) {
+    if (!(d.id in r)) return;
+    var vals = (daily && daily[d.field]) || [];
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] < todayIso) continue;
+      var v = vals[i];
+      if (v === null || v === undefined || !isFinite(Number(v))) continue;
+      v = Number(v);
+      var hit = d.cmp === "le" ? v <= r[d.id] : v >= r[d.id];
+      if (!hit) continue;
+      var zi = t[i] === todayIso ? "azi" : t[i].split("-").reverse().slice(0, 2).join(".");
+      out.push({
+        key: d.id + ":" + t[i],
+        date: t[i],
+        text: d.label + " " + r[d.id] + " " + d.unit + " " + zi + ": prognoză " + Math.round(v * 10) / 10 + " " + d.unit,
+      });
+      break; // prima zi care atinge pragul ajunge
+    }
+  });
+  return out;
+}
+// ALERT-RULES:end
+function getAlertRules() {
+  try {
+    return sanitizeAlertRules(JSON.parse(localStorage.getItem("livada-alert-rules") || "{}"));
+  } catch (e) {
+    return {};
+  }
+}
+function showAlertRules() {
+  var el = document.getElementById("alertRulesForm");
+  if (!el) return;
+  if (el.dataset.open === "1") {
+    el.dataset.open = "";
+    el.innerHTML = "";
+    return;
+  }
+  el.dataset.open = "1";
+  var r = getAlertRules();
+  el.innerHTML =
+    '<p style="color:var(--text-dim);font-size:0.85rem;margin:0 0 8px;">Pragurile tale, verificate pe prognoza de 3 zile când deschizi aplicația. Lasă gol ca să oprești o regulă. Alertele serverului (îngheț, grindină…) rămân oricum.</p>' +
+    ALERT_RULE_DEFS.map(function (d) {
+      return (
+        '<label class="alert-rule-row"><span>' +
+        d.label +
+        " (" +
+        d.unit +
+        ')</span><input type="number" inputmode="decimal" step="0.5" min="' +
+        d.min +
+        '" max="' +
+        d.max +
+        '" id="rule-' +
+        d.id +
+        '" value="' +
+        (d.id in r ? r[d.id] : "") +
+        '"></label>'
+      );
+    }).join("") +
+    '<button class="btn btn-primary alert-rule-save" onclick="saveAlertRules()">Salvează</button>';
+}
+function saveAlertRules() {
+  var raw = {};
+  ALERT_RULE_DEFS.forEach(function (d) {
+    var inp = document.getElementById("rule-" + d.id);
+    if (inp) raw[d.id] = inp.value;
+  });
+  var r = sanitizeAlertRules(raw);
+  var ignored = ALERT_RULE_DEFS.filter(function (d) {
+    return raw[d.id] !== "" && raw[d.id] !== undefined && !(d.id in r);
+  });
+  try {
+    localStorage.setItem("livada-alert-rules", JSON.stringify(r));
+  } catch (e) {}
+  showToast(
+    ignored.length
+      ? "Salvat. Ignorat (în afara intervalului): " +
+          ignored
+            .map(function (d) {
+              return d.label + " " + d.min + "…" + d.max + " " + d.unit;
+            })
+            .join("; ")
+      : Object.keys(r).length
+        ? "Alertele tale au fost salvate."
+        : "Alertele personale sunt oprite.",
+  );
+  var el = document.getElementById("alertRulesForm");
+  if (el) {
+    el.dataset.open = "";
+    el.innerHTML = "";
+  }
+  if (typeof initDashboardAzi === "function") initDashboardAzi();
+}
+
 async function initDashboardAzi() {
   // A. Sfatul lunii
   updateNotifBtn();
@@ -6284,6 +6403,27 @@ async function initDashboardAzi() {
     } else {
       html =
         '<p style="color:var(--text-dim);">Alertele necesit\u0103 conexiune.</p>';
+    }
+    // V3-N13: alertele personale (pragurile alese de utilizator) pe prognoza de 3 zile
+    var mine =
+      meteoRes.status === "fulfilled" && meteoRes.value
+        ? evaluateAlertRules(getAlertRules(), meteoRes.value.daily, todayLocal())
+        : [];
+    if (mine.length) {
+      if (html.indexOf("Nicio alert") !== -1) html = "";
+      html =
+        mine
+          .map(function (a) {
+            return (
+              '<div class="alert alert-warning" style="margin-top:8px;">\uD83D\uDD14 <strong>Alerta ta:</strong> ' +
+              escapeHtml(a.text) +
+              "</div>"
+            );
+          })
+          .join("") + html;
+      mine.forEach(function (a) {
+        sendLivadaNotification("Livada — alerta ta", a.text, "regula-" + a.key, a.date);
+      });
     }
     alerteEl.innerHTML = html;
   }
@@ -6622,6 +6762,7 @@ var BACKUP_KEYS = [
   "livada-tree-map", // harta pomilor
   "livada-stoc-produse", // stocul de produse
   "livada:tank-volume", // volumul pulverizatorului
+  "livada-alert-rules", // pragurile alertelor personale (V3-N13)
   "livada-theme", // setari
   "livada-text-large",
   "livada-notif-disabled",
