@@ -636,8 +636,8 @@
         background: var(--bg-surface);
         border: 1px solid var(--border);
         color: var(--text);
-        width: 36px;
-        height: 36px;
+        width: 44px;
+        height: 44px;
         border-radius: 50%;
         cursor: pointer;
         font-size: 1rem;
@@ -688,6 +688,115 @@
       }
       .cal-events {
         margin-top: 16px;
+      }
+      /* V4-E3: vederile Luna / Saptamana / Zi */
+      .cal-views {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 10px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 3px;
+      }
+      .cal-view-btn {
+        flex: 1;
+        min-height: 44px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text-dim);
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .cal-view-btn.active {
+        background: var(--accent);
+        color: var(--bg-deep);
+      }
+      .cal-nav .cal-today-btn {
+        width: auto;
+        height: auto;
+        min-height: 44px;
+        min-width: 64px;
+      }
+      .cal-day.clickable {
+        cursor: pointer;
+      }
+      .cal-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .cal-week-day {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        min-height: 56px;
+        padding: 8px 10px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 0.85rem;
+        min-width: 0;
+      }
+      .cal-week-day.today {
+        border: 2px solid var(--accent);
+      }
+      .cal-week-day.past {
+        opacity: 0.75;
+      }
+      .cwd-date {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: 38px;
+      }
+      .cwd-name {
+        font-size: 0.75rem;
+        color: var(--text-dim);
+        font-weight: 700;
+      }
+      .cwd-num {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--accent-glow);
+        line-height: 1.1;
+      }
+      .cwd-body {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .cwd-meteo {
+        color: var(--text);
+        margin-bottom: 2px;
+      }
+      .cwd-j {
+        color: var(--text);
+      }
+      .cwd-empty {
+        color: var(--text-dim);
+      }
+      .cal-day-meteo {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .cal-day-meteo span {
+        color: var(--text-dim);
+        font-size: 0.85rem;
+      }
+      .cal-add-j {
+        width: 100%;
+        min-height: 48px;
+        margin-top: 12px;
       }
       .cal-event-item {
         background: var(--bg-surface);
@@ -29894,19 +30003,26 @@ BAZA         &larr; 4-6 lujeri noi pastrati
           </button>
         </div>
         <div class="modal-body">
+          <div class="cal-views" role="group" aria-label="Vedere calendar">
+            <button type="button" class="cal-view-btn" data-view="month" onclick="setCalView('month')">
+              Lun&#259;
+            </button>
+            <button type="button" class="cal-view-btn" data-view="week" onclick="setCalView('week')">
+              S&#259;pt&#259;m&#226;n&#259;
+            </button>
+            <button type="button" class="cal-view-btn" data-view="day" onclick="setCalView('day')">
+              Zi
+            </button>
+          </div>
           <div class="cal-nav">
-            <button onclick="calNav(-1)" aria-label="Luna anterioara">
+            <button id="calPrev" onclick="calNav(-1)" aria-label="Luna anterioara">
               &larr;
             </button>
             <div style="text-align: center">
               <h3 id="calTitle" style="margin: 0 0 2px"></h3>
               <button
-                onclick="
-                  calMonth = new Date().getMonth();
-                  calYear = new Date().getFullYear();
-                  renderCalendar();
-                  enhanceCalendarWithMeteo();
-                "
+                class="cal-today-btn"
+                onclick="calToday()"
                 style="
                   font-size: 0.65rem;
                   padding: 1px 10px;
@@ -29920,11 +30036,12 @@ BAZA         &larr; 4-6 lujeri noi pastrati
                 Azi
               </button>
             </div>
-            <button onclick="calNav(1)" aria-label="Luna urmatoare">
+            <button id="calNext" onclick="calNav(1)" aria-label="Luna urmatoare">
               &rarr;
             </button>
           </div>
           <div class="cal-grid" id="calGrid"></div>
+          <div class="cal-list" id="calList" style="display: none"></div>
           <div class="cal-events" id="calEvents"></div>
         </div>
       </div>

@@ -20,10 +20,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 | Prioritate | Itemi |
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
-| P1 | 1 + 0 (audit) |
+| P1 | 0 + 0 (audit) |
 | P2 | 12 + 15 (audit) |
 | P3 | 21 + 10 (audit) |
-| **Total** | **34 + 25 = 59** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2 inchise 2026-12-03; AU-3-5 nou) |
+| **Total** | **33 + 25 = 58** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3 inchise 2026-12-03; AU-3-5 nou) |
 
 ---
 
@@ -31,7 +31,7 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | Orig. | Status (dovada) | Note |
 |---|---|---|---|---|
-| V4-E3 (=V3-E3) | Calendar: vedere saptamanala + zi (mobil 360 px) | V4 P1 | PENDING — `renderCalWeek`/`renderCalDay`/`setCalView` = 0 potriviri; exista doar `renderCalendar` (luna) | Cod schita in V3 §E3 (istoric git) |
+| — | Niciun item P1 deschis (V4-E3 livrat 2026-12-03, vezi CHANGELOG) | | | |
 
 ## P2
 
