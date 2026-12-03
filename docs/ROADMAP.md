@@ -21,9 +21,9 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 |---|---|
 | P0 | 0 (cele 5 din audit — reparate 2026-12-02, vezi CHANGELOG) |
 | P1 | 0 + 0 (audit) |
-| P2 | 12 + 5 (audit) |
+| P2 | 6 + 5 (audit) |
 | P3 | 21 + 9 (audit) |
-| **Total** | **33 + 14 = 47** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3, AU-3-5, AU-4-2, AU-4-3, AU-4-4, AU-5-4, AU-7-1, AU-8-3, AU-8-4, AU-3-4, AU-10-3, AU-11-3 inchise 2026-12-03) |
+| **Total** | **27 + 14 = 41** deschise (5 P0 + AU-4-1, AU-5-1, AU-5-2, AU-5-3, AU-9-2, AU-9-3, AU-9-5, OPS-1 inchise 2026-12-02; AU-6-4, AU-10-1, AU-11-1, AU-6-3, AU-9-4, AU-3-1, AU-3-2, V4-E3, AU-3-5, AU-4-2, AU-4-3, AU-4-4, AU-5-4, AU-7-1, AU-8-3, AU-8-4, AU-3-4, AU-10-3, AU-11-3, V3-E8, V3-N12, V3-N13, V4-I4, V4-E5, V3-E7 inchise 2026-12-03) |
 
 ---
 
@@ -37,16 +37,10 @@ Se foloseste prioritatea din documentul cel mai nou care mentioneaza itemul (V4 
 
 | ID | Item | Orig. | Status (dovada) | Note |
 |---|---|---|---|---|
-| V4-I4 | Diagnostic AI → salvare automata in istoric specie/pom | V4 P2 | PENDING — `diag-history`/`saveDiagnos` = 0 potriviri | Depinde de I3 (livrat). Acopera si RAPORT #19 „Istoric boli” |
-| V4-E5 (=V3-E5) | Galerie: tag-uri + filtrare (an, pom, diagnostic) | V4 P2 | PARTIAL — `treeId` pe poze livrat (I3, `app.js:7751-7850`); filtre/tag-uri = 0 potriviri | |
-| V4-R2 | Model risc boli corelat cu stadiul fenologic (BBCH) | V4 P2 | PENDING — `bbch` = 0 in `app.js`; `assessDiseaseRisks` (`app.js:5507`) foloseste meteo | Acopera RAPORT #16 „Stadii fenologice” |
+| V4-R2 | Model risc boli corelat cu stadiul fenologic (BBCH) | V4 P2 | AMANAT — depinde de CONT-3: datele de fenologie din `content/` se contrazic (CONT-1 #5), un model BBCH n-ar avea o baza sigura | Acopera RAPORT #16 „Stadii fenologice” |
 | V4-N5 (=V3-N5) | Numarare fructe din poza (estimare recolta) | V4 P2 | PENDING — `fruitCount`/`countFruit` = 0 | **Atentie cota:** Gemini 2.5 Flash = 20 cereri/zi (ISSUES #12) — ar concura cu diagnosticul |
-| V3-E7 (=V1-T1) | Sincronizare jurnal cu stergeri „tombstone” (conflict-aware) | V3 P2 | PARTIAL — `syncDeleteJournal` (`app.js:4516`) exista; `tombstone` = 0 potriviri | Marcajele (Faza 5) introduc tiparul tombstone → refolosibil aici |
-| V3-E8 | Backup automat zilnic (IndexedDB, rolling) | V3 P2 | PARTIAL — backup manual `backupData` (`app.js:5719`) + memento `checkBackupReminder` (`:5741`); IndexedDB folosit doar pt coada offline (`:721`) | |
 | V3-N9 | Diagnostic in 2 pasi (frunza intai, apoi detaliu) | V3 P2 | PENDING — 0 potriviri | Ar dubla apelurile vision — vezi cota |
 | V3-N10 | Masurare pom din poza cu obiect de referinta | V3 P2 | PENDING — 0 potriviri | Idem cota |
-| V3-N12 | Predictor irigare din ET0 + ploaie | V3 P2 | PENDING — ET0 se descarca in `api/meteo-cron.js` (`et0` 10 potriviri in `api/`), dar nu exista predictor in UI | |
-| V3-N13 | Reguli de alerta personalizate (prag inghet, ploaie minima) | V3 P2 | PENDING — 0 potriviri | |
 | OPS-2 | Diagnostic foto real de pe telefon (test Roland) | ISSUES / CLAUDE.md „La start sesiune” | De facut de Roland | |
 | CONT-1 | Verificarea celor 7 probleme din auditul Gemini I–Z (2026-04-08) | Plan_Cercetare_Specii §1b | PARTIAL — #1–#4, #6, #7 inchise (Afin I = AU-3-4, 2026-12-03); ramas #5 fenologia contradictorie (= CONT-3) | |
 

@@ -729,11 +729,11 @@ Afinul necesita pH apa 5.5-6.0. Diferenta este SEMNIFICATIVA si necesita acidula
 - Tufa plantata de curand (anul 1): ~2-4 L/zi
 - Tufa de 1-1.2 m: ~10-15 L/zi
 - Tufa matura: ~15-18 L/zi in iulie-august
-- [PROBABIL] — Auburn University Extension (ANR-0663: 0.5-1 gal/zi plantatii noi, 3-4 gal/zi la 3-4 ft) si Michigan State University Extension (estimarea Ontario: ~4.5 gal ≈ 18 L/zi pentru tufa matura). Pe substrat de turba in container sau strat inaltat se uda mai des (picurare zilnica sau la 2 zile): substratul trebuie sa ramana reavan, nu ud si nu uscat.
+- [PROBABIL] — Auburn University Extension (ANR-0663: 0.5-1 gal/zi plantatii noi, 3-4 gal/zi la 3-4 ft) si Michigan State University Extension (estimarea Ontario: ~4.5 gal ≈ 18 L/zi pentru tufa matura); cifrele vin din rezumatele cautarii, paginile n-au putut fi citite integral (2026-12-03). Pe substrat de turba in container sau strat inaltat se uda mai des (picurare zilnica sau la 2 zile): substratul trebuie sa ramana reavan, nu ud si nu uscat.
 
 **Doza unica de acidulare (folosita peste tot in acest ghid):**
 
-- Acid citric: porneste cu 3 g la 10 L, masoara pH-ul apei si adauga cate 1 g pana la pH 5.0-5.5. Pentru apa de put obisnuita ies de regula 5-7 g la 10 L (0.5-0.7 g/L). [PROBABIL — Penn State Extension: 7-9 oz acid citric la 100 gal (≈ 0.5-0.7 g/L) scad apa de put cu aproximativ o unitate de pH; doza reala depinde de alcalinitatea (duritatea) apei, de aceea se masoara de fiecare data cand schimbi sursa de apa]
+- Acid citric: porneste cu 3 g la 10 L, masoara pH-ul apei si adauga cate 1 g pana la pH 5.0-5.5. Pentru apa de put obisnuita ies de regula 5-7 g la 10 L (0.5-0.7 g/L). [CERT pentru sursa — Penn State Extension (citit 2026-12-03): 7-9 oz acid citric la 100 gal (≈ 0.5-0.7 g/L) scad majoritatea apelor de put cu aproximativ o unitate de pH; doza reala depinde de alcalinitatea (duritatea) apei, de aceea se masoara de fiecare data cand schimbi sursa de apa]
 
 Cost estimat acidulare (5-10 pomi, 2 udari/saptamana, iulie-august = 8 saptamani):
 

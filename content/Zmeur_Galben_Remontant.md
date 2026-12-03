@@ -1093,7 +1093,7 @@ Zmeurul galben remontant este probabil cea mai simpla cultura din livada: creste
 - **Greseala:** Montezi palisatul dupa ce lujerii au crescut → **Solutia:** Palisatul se monteaza INAINTE sau imediat dupa plantare. In mai lujerii cresc foarte repede (vezi B); leaga-i saptamanal, altfel se incalcesc si se rup
 - **Greseala:** Lasi 20+ lujeri pe metru → **Solutia:** In mai, cand lujerii au 20-30 cm, pastreaza 8-10 lujeri vigurosi pe metru liniar. Lujerii in plus reduc aerisirea, favorizeaza Botrytis si scad calibrul fructelor
 - **Greseala:** Lasi resturile de tundere la baza plantelor → **Solutia:** Aduna TOTI lujerii taiati si scoate-i din livada: pot purta antracnoza si didymella si reinfecteaza plantatia primavara
-- **Greseala:** Recoltezi o data pe saptamana → **Solutia:** In varf de sezon treci la 1-2 zile. Fructul supracopt cade pe sol si atrage Drosophila suzukii, care are populatia maxima tocmai in august-octombrie (vezi D)
+- **Greseala:** Recoltezi o data pe saptamana → **Solutia:** In varf de sezon treci la 1-2 zile. Fructul supracopt cade pe sol si atrage Drosophila suzukii, care are populatia cea mai mare la sfarsitul verii si toamna, exact cand rodeste zmeurul remontant (vezi D) [CERT — extensiile UMass, Cornell, Univ. Wisconsin]
 - **Greseala:** Rupi florile in primul an → **Solutia:** Nu e nevoie: o recolta mica in anul plantarii nu slabeste planta
 - **Greseala:** Uiti de capcane → **Solutia:** Capcanele cu otet de mere + o picatura de detergent, la 30-50 cm de plante, se monteaza din august — iti arata cand apare musculita
 

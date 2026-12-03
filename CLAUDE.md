@@ -6,7 +6,7 @@ Dashboard PWA pentru livada semi-comerciala din Nadlac, judetul Arad. 100+ pomi,
 
 - **Live:** https://livada-mea-psi.vercel.app · **Repo:** https://github.com/RolandPetrila/Livada.git
 - **Stare:** `ISSUES.md` (probleme + jurnal remediere) · **Ce urmeaza:** `docs/ROADMAP.md` · **Istoric:** `docs/CHANGELOG.md` · **Decizii:** `docs/decisions/` (ADR)
-- **Ultima actualizare:** 2026-12-03 — P1 livrate: V4-E3 (calendar Lună / Săptămână / Zi), AU-3-2 (A–H regenerate din MD la 11 specii), AU-3-1 (sectiunile I–Y in aplicatie, la cerere + offline, ADR 024), AU-6-3 (jurnal sincronizat pe diferenta), AU-9-4 (microfon pentru dictare), AU-6-4 (restaurare backup completa), AU-10-1 (minificatorul nu mai strica `calc()`), AU-11-1 (CI pe toate branch-urile + mock-uri Redis conforme). Inainte (2026-12-02, `41067a7`): restructurare ADR 023, 5 P0 audit, push din cron, lant AI foto, AI in module, GDD NASA, AU-9-2/9-3/9-5. Urmeaza: vezi `.meta/resume.yaml`.
+- **Ultima actualizare:** 2026-12-03 (seara) — P2: AU-3-5 (Zmeur Galben A–H din MD), calendar implicit Saptamana, AU-4-2/4-3 (ore locale meteo, push cu speciile corecte), AU-8-3/8-4 (push), AU-7-1 (offline din prima vizita), AU-5-4 (Plant.id total), AU-10-3, AU-11-3 (CI Node 24), AU-3-4 (Afin), V3-E8 (copii automate), V3-N12 (irigare), V3-N13 (alertele mele), V4-I4 (istoric diagnostice), V4-E5 (filtre galerie), V3-E7 (stergeri jurnal sincronizate). Plan: `PLAN_P2_2026-12-03.md`. Tot 2026-12-03, P1: V4-E3, AU-3-2, AU-3-1 (ADR 024), AU-6-3, AU-9-4, AU-6-4, AU-10-1, AU-11-1. Urmeaza: vezi `.meta/resume.yaml`.
 
 ## Arhitectura
 
@@ -38,7 +38,8 @@ Roland.md   cerintele originale C1–C5 (ADR 020)
 - **Fara token/parola** pe API: origin check + rate limit + DOMPurify (ADR 009).
 - **Continut utilizator/AI** afisat doar cu `escapeHtml`/`textContent`/DOMPurify (ADR 010).
 - **CSS:** doar variabile CSS pentru culori. In `calc()` pune spatii in jurul lui `+`/`-` (`calc(a + b)`); minificatorul le pastreaza din 2026-12-03 (AU-10-1, `scripts/minify-lib.js`), iar `tests/minify.test.js` pica la orice `calc()` cu operator lipit.
-- **Backup/restaurare:** o singura lista de chei, `BACKUP_KEYS` in `app.js` (+ prefixul `livada-ai-chat:`). Cheie noua `localStorage` cu date ale utilizatorului → adaug-o acolo (testat in `tests/backup.test.js`).
+- **Backup/restaurare:** o singura lista de chei, `BACKUP_KEYS` in `app.js` (+ prefixul `livada-ai-chat:`). Cheie noua `localStorage` cu date ale utilizatorului → adaug-o acolo (testat in `tests/backup.test.js`). Copiile automate zilnice (IndexedDB `livada-backup`, 7 zile, V3-E8) folosesc aceeasi lista.
+- **Teste pe productie:** scripturile care pun date in `localStorage` blocheaza `**/api/journal` (sincronizarea automata le-ar urca in jurnalul familiei — incident 2026-12-03); testele cu date reale merg pe preview (cheile `…:preview`).
 
 ## Conventii cod
 
@@ -81,7 +82,7 @@ Cires, Visin, Cais, Piersic, Prun, Migdal, Par Clapp, Par Williams, Par Hosui, P
 | diagnose | Edge+flux | Gemini 3.8 Flash (15 s; des 503 „high demand”) → 3.5 Flash-Lite cheia 1 → 3.5 Flash-Lite cheia 2 → Groq Qwen 3.8 vision (max 3 poze); Pl@ntNet paralel; Plant.id doar la final. Eticheta arata modelul real (`modelVersion`) |
 | frost-alert | Edge | Redis MGET pe cheile de alerta (inghet, spray, GDD) |
 | identify | Edge+flux | Pl@ntNet + vision cu Flash-Lite primar, apoi 3.8 Flash, Lite cheia 2, Groq Qwen 3.8 |
-| journal | Edge | sincronizare jurnal (Redis): pastreaza cost/treeId/kg/species, lista alba de tipuri, citire esuata → 503 fara scriere, copie zilnica `livada:journal:bak:<zi>` (7 zile) |
+| journal | Edge | sincronizare jurnal (Redis): pastreaza cost/treeId/kg/species, lista alba de tipuri, citire esuata → 503 fara scriere, copie zilnica `…:bak:<zi>` (7 zile); stergeri = tombstone HASH `livada:journal:deleted` (POST ignora id-urile sterse; `GET ?deleted=1` → `{entries, deleted}`); cheile `livada:journal*` DOAR in productie, `livada:journal:preview*` pe preview/development (V3-E7) |
 | marcaje | Edge | marcaje pe ecran (pin/chenar): Redis HASH, imbinare dupa `actualizat_la`, tombstone, max 500; cheie `livada:marcaje` DOAR in productie, `livada:marcaje:preview` in rest (ADR 023) |
 | meteo-cron | Edge | Open-Meteo ICON-EU + NASA POWER GDD + alerte + push; prima rulare a zilei verifica toate modelele AI (`ai-ping:<zi>` nx → `ai-health`) |
 | meteo-history | Edge | istoric meteo (Redis) |
