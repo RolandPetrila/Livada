@@ -6596,19 +6596,30 @@ function restoreData(input) {
       alert("Eroare: fișierul nu este un backup valid (JSON stricat).");
       return;
     }
-    var keys = pickRestorable(data);
-    if (keys.length === 0) {
-      alert("Fișier invalid: nu conține date Livada.");
-      return;
-    }
-    if (
-      !confirm(
-        "Restaurez " +
-          keys.length +
-          " elemente (pomi, jurnal, stoc, setări…)? Datele curente cu același nume vor fi suprascrise.",
-      )
+    applyRestore(data, "fișier");
+  };
+  reader.readAsText(file);
+  input.value = "";
+}
+// Aplica un backup (din fisier sau din copiile automate). Inainte, starea curenta se pune in
+// slotul „inainte de restaurare” al copiilor automate — o restaurare gresita se poate anula.
+function applyRestore(data, sursa) {
+  var keys = pickRestorable(data);
+  if (keys.length === 0) {
+    alert("Backup invalid: nu conține date Livada.");
+    return;
+  }
+  if (
+    !confirm(
+      "Restaurez " +
+        keys.length +
+        " elemente (pomi, jurnal, stoc, setări…) din " +
+        sursa +
+        "? Datele curente cu același nume vor fi suprascrise (starea de acum rămâne în „Copii automate”).",
     )
-      return;
+  )
+    return;
+  saveAutoBackup(AUTO_BACKUP_PRE_RESTORE).then(function () {
     var failed = [];
     keys.forEach(function (k) {
       try {
@@ -6642,10 +6653,213 @@ function restoreData(input) {
         : "Restaurare completă! " + keys.length + " elemente restaurate.",
     );
     location.reload();
-  };
-  reader.readAsText(file);
-  input.value = "";
+  });
 }
+
+// ====== V3-E8: COPII AUTOMATE ZILNICE (IndexedDB) ======
+// O copie pe zi a acelorasi chei ca backup-ul manual (collectBackup), ultimele 7 zile; copia zilei
+// curente se actualizeaza la pornire si cand aplicatia trece in fundal (cel mult o data la 10 min).
+// Protejeaza de greseli (stergeri, o sincronizare sau o restaurare gresita), NU de stergerea datelor
+// site-ului din browser (IndexedDB dispare odata cu localStorage) → backup-ul in fisier ramane.
+// AUTO-BACKUP:start
+var AUTO_BACKUP_KEEP = 7;
+var AUTO_BACKUP_PRE_RESTORE = "inainte-de-restaurare";
+// Cheile de sters: zilele (YYYY-MM-DD) mai vechi decat ultimele `keep`; slotul pre-restaurare ramane.
+function autoBackupToDelete(keys, keep) {
+  var days = keys
+    .filter(function (k) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(k);
+    })
+    .sort()
+    .reverse();
+  return days.slice(keep);
+}
+// Rezumat afisat in lista: cate interventii, pomi, cheltuieli (valori stricate → 0)
+function autoBackupSummary(data) {
+  function count(k) {
+    try {
+      var v = JSON.parse((data && data[k]) || "[]");
+      return Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  return {
+    jurnal: count("livada-jurnal"),
+    pomi: count("livada-trees"),
+    costuri: count("livada-costs"),
+    chei: data && typeof data === "object" ? Object.keys(data).length : 0,
+  };
+}
+// AUTO-BACKUP:end
+var _backupDb = null;
+function openBackupIDB() {
+  return new Promise(function (resolve, reject) {
+    if (_backupDb) return resolve(_backupDb);
+    if (!window.indexedDB) return reject(new Error("IndexedDB indisponibil"));
+    var req = indexedDB.open("livada-backup", 1);
+    req.onupgradeneeded = function (e) {
+      var db = e.target.result;
+      if (!db.objectStoreNames.contains("snapshots")) {
+        db.createObjectStore("snapshots", { keyPath: "key" });
+      }
+    };
+    req.onsuccess = function () {
+      _backupDb = req.result;
+      resolve(_backupDb);
+    };
+    req.onerror = function () {
+      reject(req.error);
+    };
+  });
+}
+function _backupTx(mode, fn) {
+  return openBackupIDB().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("snapshots", mode);
+      var out = fn(tx.objectStore("snapshots"));
+      tx.oncomplete = function () {
+        resolve(out && "result" in out ? out.result : undefined);
+      };
+      tx.onerror = function () {
+        reject(tx.error);
+      };
+    });
+  });
+}
+// Salveaza starea curenta sub `key` (implicit ziua de azi) si sterge zilele vechi. Nu arunca.
+function saveAutoBackup(key) {
+  var k = key || todayLocal();
+  var data = collectBackup(localStorage);
+  if (!Object.keys(data).length) return Promise.resolve(false);
+  return _backupTx("readwrite", function (store) {
+    store.put({ key: k, savedAt: Date.now(), data: data });
+  })
+    .then(function () {
+      return _backupTx("readonly", function (store) {
+        return store.getAllKeys();
+      });
+    })
+    .then(function (keys) {
+      var del = autoBackupToDelete(keys || [], AUTO_BACKUP_KEEP);
+      if (!del.length) return true;
+      return _backupTx("readwrite", function (store) {
+        del.forEach(function (d) {
+          store.delete(d);
+        });
+      }).then(function () {
+        return true;
+      });
+    })
+    .catch(function (e) {
+      livadaLog("Backup", "copie-automata", "FAIL", e && e.message);
+      return false;
+    });
+}
+var _autoBackupAt = 0;
+function maybeAutoBackup() {
+  if (Date.now() - _autoBackupAt < 10 * 60 * 1000) return;
+  _autoBackupAt = Date.now();
+  saveAutoBackup();
+}
+function listAutoBackups() {
+  return _backupTx("readonly", function (store) {
+    return store.getAll();
+  }).then(function (rows) {
+    return (rows || []).sort(function (a, b) {
+      return b.savedAt - a.savedAt;
+    });
+  });
+}
+function showAutoBackups() {
+  var el = document.getElementById("autoBackupList");
+  if (!el) return;
+  if (el.dataset.open === "1") {
+    el.dataset.open = "";
+    el.innerHTML = "";
+    return;
+  }
+  el.dataset.open = "1";
+  el.innerHTML = '<p style="color:var(--text-dim);">Se încarcă…</p>';
+  // fara salvare aici: cine deschide lista vrea de obicei sa repare o greseala — copia de azi nu
+  // trebuie suprascrisa chiar atunci cu starea gresita
+  listAutoBackups()
+    .then(function (rows) {
+      if (!rows.length) {
+        el.innerHTML = '<p style="color:var(--text-dim);">Nicio copie automată încă.</p>';
+        return;
+      }
+      el.innerHTML =
+        '<p style="color:var(--text-dim);font-size:0.85rem;margin:0 0 8px;">Copii automate pe acest telefon (ultimele ' +
+        AUTO_BACKUP_KEEP +
+        " zile). Dacă ștergi datele browserului dispar și ele — pentru siguranță păstrează și „Backup date” în fișier.</p>" +
+        rows
+          .map(function (r) {
+            var s = autoBackupSummary(r.data);
+            var d = new Date(r.savedAt);
+            var label =
+              r.key === AUTO_BACKUP_PRE_RESTORE
+                ? "Înainte de ultima restaurare"
+                : r.key === todayLocal()
+                  ? "Azi"
+                  : r.key.split("-").reverse().join(".");
+            return (
+              '<div class="auto-backup-row"><div><strong>' +
+              escapeHtml(label) +
+              "</strong> · " +
+              String(d.getHours()).padStart(2, "0") +
+              ":" +
+              String(d.getMinutes()).padStart(2, "0") +
+              '<br><span style="color:var(--text-dim);font-size:0.85rem;">' +
+              s.jurnal +
+              " intervenții · " +
+              s.pomi +
+              " pomi · " +
+              s.costuri +
+              ' cheltuieli</span></div><div class="auto-backup-btns">' +
+              '<button class="btn btn-secondary" onclick="downloadAutoBackup(\'' +
+              escapeHtml(r.key) +
+              "')\">Descarcă</button>" +
+              '<button class="btn btn-primary" onclick="restoreAutoBackup(\'' +
+              escapeHtml(r.key) +
+              "')\">Restaurează</button></div></div>"
+            );
+          })
+          .join("");
+    })
+    .catch(function () {
+      el.innerHTML = '<p style="color:var(--text-dim);">Copiile automate nu sunt disponibile în acest browser.</p>';
+    });
+}
+function _getAutoBackup(key) {
+  return _backupTx("readonly", function (store) {
+    return store.get(key);
+  });
+}
+function restoreAutoBackup(key) {
+  _getAutoBackup(key).then(function (row) {
+    if (!row) return showToast("Copia nu mai există.");
+    applyRestore(row.data, "copia automată " + (key === AUTO_BACKUP_PRE_RESTORE ? "de dinainte de restaurare" : key));
+  });
+}
+function downloadAutoBackup(key) {
+  _getAutoBackup(key).then(function (row) {
+    if (!row) return;
+    var blob = new Blob([JSON.stringify(row.data, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "livada-backup-" + key + ".json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+}
+(function initAutoBackup() {
+  if (!window.indexedDB) return;
+  setTimeout(maybeAutoBackup, 5000);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") maybeAutoBackup();
+  });
+})();
 
 // ====== CHECKLIST PRE-STROPIRE (B5) ======
 function openChecklist() {

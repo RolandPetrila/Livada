@@ -798,6 +798,30 @@
         min-height: 48px;
         margin-top: 12px;
       }
+      /* V3-E8: copiile automate zilnice */
+      .auto-backup-list:not(:empty) {
+        margin-top: 12px;
+      }
+      .auto-backup-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 12px;
+        margin-bottom: 6px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+      .auto-backup-btns {
+        display: flex;
+        gap: 6px;
+      }
+      .auto-backup-btns .btn {
+        min-height: 44px;
+        padding: 6px 12px;
+      }
       .cal-event-item {
         background: var(--bg-surface);
         border-left: 3px solid var(--accent);
@@ -2987,7 +3011,9 @@
                 accept=".json"
                 style="display: none"
                 onchange="restoreData(this)"
-              /><button class="sp-tool-btn" onclick="showTokenSetup()">
+              /><button class="sp-tool-btn" onclick="showAutoBackups()">
+                <span class="sti">&#128339;</span> Copii automate</button
+              ><button class="sp-tool-btn" onclick="showTokenSetup()">
                 <span class="sti">&#128273;</span> Token API</button
               ><button
                 class="sp-tool-btn"
@@ -2999,6 +3025,7 @@
                 ><span id="textSizeLabel">Text normal</span>
               </button>
             </div>
+            <div id="autoBackupList" class="auto-backup-list"></div>
             <div id="backupReminder" style="margin-top: 12px"></div>
           </div>
         </div>
