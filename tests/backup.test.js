@@ -174,7 +174,14 @@ function loadUi(storageObj, { confirmAnswer = true, failOn = [] } = {}) {
       }
     },
     URL: { createObjectURL: (b) => (calls.downloads.push(b.text), "blob:x"), revokeObjectURL() {} },
-    document: { createElement: () => ({ click() {} }), getElementById: () => null },
+    document: {
+      createElement: () => ({ click() {} }),
+      getElementById: () => null,
+      addEventListener() {},
+    },
+    // fara indexedDB: copiile automate (V3-E8) esueaza silentios, restaurarea merge mai departe
+    window: {},
+    setTimeout,
     FileReader: class {
       readAsText(file) {
         this.onload({ target: { result: file.text } });
@@ -183,9 +190,11 @@ function loadUi(storageObj, { confirmAnswer = true, failOn = [] } = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(APP.slice(start, end), ctx);
-  const restore = (text) => {
+  // restaurarea asteapta intai copia „inainte de restaurare” (promisiune) → asteptam si noi
+  const restore = async (text) => {
     const input = { files: [{ text }], value: "x" };
     ctx.restoreData(input);
+    await new Promise((r) => setTimeout(r, 0));
     return input;
   };
   return { ctx, storage, calls, restore };
@@ -198,11 +207,11 @@ describe("backupData / restoreData (codul real din app.js)", () => {
     expect(Object.keys(JSON.parse(calls.downloads[0])).sort()).toEqual([...INCLUSE].sort());
   });
 
-  it("restaurare dintr-un backup nou → toate datele, mesaj de succes, reload", () => {
+  it("restaurare dintr-un backup nou → toate datele, mesaj de succes, reload", async () => {
     const { ctx, calls: c1 } = loadUi(PHONE);
     ctx.backupData();
     const ui = loadUi({});
-    const input = ui.restore(c1.downloads[0]);
+    const input = await ui.restore(c1.downloads[0]);
     for (const k of INCLUSE) expect(ui.storage.getItem(k), k).toBe(PHONE[k]);
     expect(ui.calls.alerts[0]).toMatch(/Restaurare complet/);
     expect(ui.calls.reloads).toBe(1);
@@ -211,11 +220,11 @@ describe("backupData / restoreData (codul real din app.js)", () => {
     expect(input.value).toBe(""); // acelasi fisier poate fi ales din nou
   });
 
-  it("fisier vechi (toate cheile livada-*) → pomii si stocul revin, cache-urile nu", () => {
+  it("fisier vechi (toate cheile livada-*) → pomii si stocul revin, cache-urile nu", async () => {
     const vechi = { ...PHONE };
     delete vechi["livada-api-token"];
     const ui = loadUi({});
-    ui.restore(JSON.stringify(vechi));
+    await ui.restore(JSON.stringify(vechi));
     expect(ui.storage.getItem("livada-trees")).toBe(PHONE["livada-trees"]);
     expect(ui.storage.getItem("livada-stoc-produse")).toBe(PHONE["livada-stoc-produse"]);
     expect(ui.storage.getItem("livada-marcaje-pending")).toBeNull();
@@ -223,32 +232,32 @@ describe("backupData / restoreData (codul real din app.js)", () => {
     expect(ui.storage.getItem("livada:log")).toBeNull();
   });
 
-  it("JSON stricat → mesaj de eroare, nimic scris, fara reload", () => {
+  it("JSON stricat → mesaj de eroare, nimic scris, fara reload", async () => {
     const ui = loadUi({ "livada-trees": "[]" });
-    ui.restore("{nu e json");
+    await ui.restore("{nu e json");
     expect(ui.calls.alerts[0]).toMatch(/JSON stricat/);
     expect(ui.calls.confirms).toHaveLength(0);
     expect(ui.calls.reloads).toBe(0);
     expect(ui.storage.getItem("livada-trees")).toBe("[]");
   });
 
-  it("fisier fara date Livada → mesaj, fara confirmare", () => {
+  it("fisier fara date Livada → mesaj, fara confirmare", async () => {
     const ui = loadUi({});
-    ui.restore(JSON.stringify({ altceva: "x" }));
+    await ui.restore(JSON.stringify({ altceva: "x" }));
     expect(ui.calls.alerts[0]).toMatch(/nu con/);
     expect(ui.calls.confirms).toHaveLength(0);
   });
 
-  it("utilizatorul refuza confirmarea → nimic scris", () => {
+  it("utilizatorul refuza confirmarea → nimic scris", async () => {
     const ui = loadUi({}, { confirmAnswer: false });
-    ui.restore(JSON.stringify({ "livada-trees": "[1]" }));
+    await ui.restore(JSON.stringify({ "livada-trees": "[1]" }));
     expect(ui.storage.getItem("livada-trees")).toBeNull();
     expect(ui.calls.reloads).toBe(0);
   });
 
-  it("memorie plina la o cheie → restul se scriu, mesaj de restaurare partiala, reload", () => {
+  it("memorie plina la o cheie → restul se scriu, mesaj de restaurare partiala, reload", async () => {
     const ui = loadUi({}, { failOn: ["livada-trees"] });
-    ui.restore(JSON.stringify({ "livada-trees": "[1]", "livada-theme": "dark" }));
+    await ui.restore(JSON.stringify({ "livada-trees": "[1]", "livada-theme": "dark" }));
     expect(ui.storage.getItem("livada-theme")).toBe("dark");
     expect(ui.calls.alerts[0]).toMatch(/parțial/);
     expect(ui.calls.alerts[0]).toContain("livada-trees");

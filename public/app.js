@@ -595,6 +595,7 @@ function openModal(name) {
     }
     if (name === "meteo") {
       initMeteo();
+      loadIrrigationPredictor();
       loadMeteoHistory();
     }
     var first = overlay.querySelector(
@@ -5643,6 +5644,131 @@ async function checkAlerts() {
 }
 
 // ====== METEO HISTORY ======
+// ====== V3-N12: PREDICTOR DE IRIGARE (ET0 + ploaie, bilant pe 7 + 7 zile) ======
+// Necesarul pomilor = ET0 (Open-Meteo, FAO Penman-Monteith) × Kc lunar; ploaia utila = 80% din zilele
+// cu ≥ 2 mm (sub 2 mm ramane pe frunze/se evapora). Estimare pentru o livada fara iarba intre randuri;
+// nu stie de rezerva solului → e un semnal, nu o masuratoare.
+// IRIG:start
+var IRIG_KC = { 4: 0.55, 5: 0.75, 6: 0.9, 7: 0.9, 8: 0.9, 9: 0.75, 10: 0.65 }; // FAO-56, livezi (aprox.)
+function irrigationBalance(daily, todayIso) {
+  var month = Number(String(todayIso).slice(5, 7));
+  var kc = IRIG_KC[month];
+  if (!kc) return { sezon: false, month: month };
+  var t = (daily && daily.time) || [];
+  var et = (daily && daily.et0_fao_evapotranspiration) || [];
+  var pr = (daily && daily.precipitation_sum) || [];
+  var past = { etc: 0, ploaie: 0, zile: 0 };
+  var next = { etc: 0, ploaie: 0, zile: 0 };
+  for (var i = 0; i < t.length; i++) {
+    if (et[i] === null || et[i] === undefined || et[i] === "") continue;
+    var e = Number(et[i]);
+    if (!isFinite(e)) continue;
+    var p = Number(pr[i]) || 0;
+    var util = p >= 2 ? p * 0.8 : 0;
+    var b = t[i] < todayIso ? past : next;
+    if (b.zile >= 7) continue;
+    b.etc += e * kc;
+    b.ploaie += util;
+    b.zile++;
+  }
+  function r1(x) {
+    return Math.round(x * 10) / 10;
+  }
+  var deficitTrecut = Math.max(0, past.etc - past.ploaie);
+  var deficitViitor = Math.max(0, next.etc - next.ploaie);
+  var total = deficitTrecut + deficitViitor;
+  var nivel = total < 10 ? "ok" : total < 25 ? "moderat" : "necesar";
+  return {
+    sezon: true,
+    month: month,
+    kc: kc,
+    trecut: { etc: r1(past.etc), ploaie: r1(past.ploaie), deficit: r1(deficitTrecut), zile: past.zile },
+    viitor: { etc: r1(next.etc), ploaie: r1(next.ploaie), deficit: r1(deficitViitor), zile: next.zile },
+    total: r1(total),
+    nivel: nivel,
+    // 1 mm = 1 L/m²; coroana unui pom tanar ~4 m², a unuia matur ~9 m²
+    litriTanar: Math.round(total * 4),
+    litriMatur: Math.round(total * 9),
+  };
+}
+// IRIG:end
+var IRIG_URL =
+  "https://api.open-meteo.com/v1/forecast?latitude=" +
+  LIVADA_LAT +
+  "&longitude=" +
+  LIVADA_LON +
+  "&daily=et0_fao_evapotranspiration,precipitation_sum&past_days=7&forecast_days=7&timezone=Europe/Bucharest";
+var _irigCache = null,
+  _irigCacheTs = 0;
+async function loadIrrigationPredictor() {
+  var el = document.getElementById("meteoIrigare");
+  if (!el) return;
+  var today = todayLocal();
+  var month = Number(today.slice(5, 7));
+  if (!IRIG_KC[month]) {
+    el.innerHTML =
+      '<div class="alert alert-info irig-card"><strong>💧 Udare</strong><p>Noiembrie–martie: pomii sunt în repaus, necesarul de apă nu se calculează. Revine în aprilie.</p></div>';
+    return;
+  }
+  if (!navigator.onLine && !_irigCache) {
+    el.innerHTML = "";
+    return;
+  }
+  try {
+    if (!_irigCache || Date.now() - _irigCacheTs > 30 * 60 * 1000) {
+      var res = await fetchWithTimeout(IRIG_URL, {}, 10000);
+      if (!res.ok) throw new Error("Open-Meteo " + res.status);
+      _irigCache = await res.json();
+      _irigCacheTs = Date.now();
+    }
+    var b = irrigationBalance(_irigCache.daily, today);
+    var titlu =
+      b.nivel === "ok"
+        ? "Nu e nevoie de udare"
+        : b.nivel === "moderat"
+          ? "Udare moderată în zilele următoare"
+          : "Udare necesară";
+    var cls = b.nivel === "ok" ? "alert-success" : b.nivel === "moderat" ? "alert-warning" : "alert-danger";
+    el.innerHTML =
+      '<div class="alert ' +
+      cls +
+      ' irig-card"><strong>💧 ' +
+      titlu +
+      "</strong>" +
+      "<p>Ultimele " +
+      b.trecut.zile +
+      " zile: pomii au consumat ~" +
+      b.trecut.etc +
+      " mm, ploaia utilă a adus " +
+      b.trecut.ploaie +
+      " mm → lipsă " +
+      b.trecut.deficit +
+      " mm.<br>Următoarele " +
+      b.viitor.zile +
+      " zile (prognoză): consum ~" +
+      b.viitor.etc +
+      " mm, ploaie utilă " +
+      b.viitor.ploaie +
+      " mm → lipsă " +
+      b.viitor.deficit +
+      " mm.</p>" +
+      (b.nivel === "ok"
+        ? ""
+        : "<p><strong>Total ~" +
+          b.total +
+          " L/m²</strong>: ≈ " +
+          b.litriTanar +
+          " L pentru un pom tânăr (coroană ~4 m²), ≈ " +
+          b.litriMatur +
+          " L pentru unul matur (~9 m²), împărțit în 2–3 udări pe săptămână.</p>") +
+      '<p class="irig-nota">Estimare din evapotranspirație (ET0) × coeficientul lunii (' +
+      b.kc +
+      "); nu ține cont de apa din sol — verifică și cu mâna la 10–20 cm adâncime.</p></div>";
+  } catch (e) {
+    el.innerHTML = "";
+  }
+}
+
 async function loadMeteoHistory() {
   if (!navigator.onLine) return;
   var container = document.getElementById("meteoHistory");
@@ -6039,6 +6165,125 @@ function getNextTreatment() {
 }
 
 // ====== DASHBOARD AZI ======
+// ====== V3-N13: ALERTE PERSONALE (praguri alese de utilizator) ======
+// Pe langa alertele serverului (praguri fixe, push): pragurile tale, verificate pe prognoza de 3 zile
+// cand deschizi aplicatia (+ notificare locala, daca notificarile sunt active). Gol = regula oprita.
+// ALERT-RULES:start
+var ALERT_RULE_DEFS = [
+  { id: "frostMin", label: "Minimă sub", unit: "°C", field: "temperature_2m_min", cmp: "le", min: -30, max: 15 },
+  { id: "heatMax", label: "Maximă peste", unit: "°C", field: "temperature_2m_max", cmp: "ge", min: 20, max: 50 },
+  { id: "rainMin", label: "Ploaie de cel puțin", unit: "mm", field: "precipitation_sum", cmp: "ge", min: 1, max: 200 },
+  { id: "windMax", label: "Vânt de cel puțin", unit: "km/h", field: "wind_speed_10m_max", cmp: "ge", min: 10, max: 150 },
+];
+// Pastreaza doar regulile cunoscute, cu numere in interval (restul = oprite)
+function sanitizeAlertRules(raw) {
+  var out = {};
+  if (!raw || typeof raw !== "object") return out;
+  ALERT_RULE_DEFS.forEach(function (d) {
+    var v = raw[d.id];
+    if (v === null || v === undefined || v === "") return;
+    var n = Number(v);
+    if (isFinite(n) && n >= d.min && n <= d.max) out[d.id] = n;
+  });
+  return out;
+}
+function evaluateAlertRules(rules, daily, todayIso) {
+  var r = sanitizeAlertRules(rules);
+  var out = [];
+  var t = (daily && daily.time) || [];
+  ALERT_RULE_DEFS.forEach(function (d) {
+    if (!(d.id in r)) return;
+    var vals = (daily && daily[d.field]) || [];
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] < todayIso) continue;
+      var v = vals[i];
+      if (v === null || v === undefined || !isFinite(Number(v))) continue;
+      v = Number(v);
+      var hit = d.cmp === "le" ? v <= r[d.id] : v >= r[d.id];
+      if (!hit) continue;
+      var zi = t[i] === todayIso ? "azi" : t[i].split("-").reverse().slice(0, 2).join(".");
+      out.push({
+        key: d.id + ":" + t[i],
+        date: t[i],
+        text: d.label + " " + r[d.id] + " " + d.unit + " " + zi + ": prognoză " + Math.round(v * 10) / 10 + " " + d.unit,
+      });
+      break; // prima zi care atinge pragul ajunge
+    }
+  });
+  return out;
+}
+// ALERT-RULES:end
+function getAlertRules() {
+  try {
+    return sanitizeAlertRules(JSON.parse(localStorage.getItem("livada-alert-rules") || "{}"));
+  } catch (e) {
+    return {};
+  }
+}
+function showAlertRules() {
+  var el = document.getElementById("alertRulesForm");
+  if (!el) return;
+  if (el.dataset.open === "1") {
+    el.dataset.open = "";
+    el.innerHTML = "";
+    return;
+  }
+  el.dataset.open = "1";
+  var r = getAlertRules();
+  el.innerHTML =
+    '<p style="color:var(--text-dim);font-size:0.85rem;margin:0 0 8px;">Pragurile tale, verificate pe prognoza de 3 zile când deschizi aplicația. Lasă gol ca să oprești o regulă. Alertele serverului (îngheț, grindină…) rămân oricum.</p>' +
+    ALERT_RULE_DEFS.map(function (d) {
+      return (
+        '<label class="alert-rule-row"><span>' +
+        d.label +
+        " (" +
+        d.unit +
+        ')</span><input type="number" inputmode="decimal" step="0.5" min="' +
+        d.min +
+        '" max="' +
+        d.max +
+        '" id="rule-' +
+        d.id +
+        '" value="' +
+        (d.id in r ? r[d.id] : "") +
+        '"></label>'
+      );
+    }).join("") +
+    '<button class="btn btn-primary alert-rule-save" onclick="saveAlertRules()">Salvează</button>';
+}
+function saveAlertRules() {
+  var raw = {};
+  ALERT_RULE_DEFS.forEach(function (d) {
+    var inp = document.getElementById("rule-" + d.id);
+    if (inp) raw[d.id] = inp.value;
+  });
+  var r = sanitizeAlertRules(raw);
+  var ignored = ALERT_RULE_DEFS.filter(function (d) {
+    return raw[d.id] !== "" && raw[d.id] !== undefined && !(d.id in r);
+  });
+  try {
+    localStorage.setItem("livada-alert-rules", JSON.stringify(r));
+  } catch (e) {}
+  showToast(
+    ignored.length
+      ? "Salvat. Ignorat (în afara intervalului): " +
+          ignored
+            .map(function (d) {
+              return d.label + " " + d.min + "…" + d.max + " " + d.unit;
+            })
+            .join("; ")
+      : Object.keys(r).length
+        ? "Alertele tale au fost salvate."
+        : "Alertele personale sunt oprite.",
+  );
+  var el = document.getElementById("alertRulesForm");
+  if (el) {
+    el.dataset.open = "";
+    el.innerHTML = "";
+  }
+  if (typeof initDashboardAzi === "function") initDashboardAzi();
+}
+
 async function initDashboardAzi() {
   // A. Sfatul lunii
   updateNotifBtn();
@@ -6158,6 +6403,27 @@ async function initDashboardAzi() {
     } else {
       html =
         '<p style="color:var(--text-dim);">Alertele necesit\u0103 conexiune.</p>';
+    }
+    // V3-N13: alertele personale (pragurile alese de utilizator) pe prognoza de 3 zile
+    var mine =
+      meteoRes.status === "fulfilled" && meteoRes.value
+        ? evaluateAlertRules(getAlertRules(), meteoRes.value.daily, todayLocal())
+        : [];
+    if (mine.length) {
+      if (html.indexOf("Nicio alert") !== -1) html = "";
+      html =
+        mine
+          .map(function (a) {
+            return (
+              '<div class="alert alert-warning" style="margin-top:8px;">\uD83D\uDD14 <strong>Alerta ta:</strong> ' +
+              escapeHtml(a.text) +
+              "</div>"
+            );
+          })
+          .join("") + html;
+      mine.forEach(function (a) {
+        sendLivadaNotification("Livada — alerta ta", a.text, "regula-" + a.key, a.date);
+      });
     }
     alerteEl.innerHTML = html;
   }
@@ -6496,6 +6762,7 @@ var BACKUP_KEYS = [
   "livada-tree-map", // harta pomilor
   "livada-stoc-produse", // stocul de produse
   "livada:tank-volume", // volumul pulverizatorului
+  "livada-alert-rules", // pragurile alertelor personale (V3-N13)
   "livada-theme", // setari
   "livada-text-large",
   "livada-notif-disabled",
@@ -6596,19 +6863,30 @@ function restoreData(input) {
       alert("Eroare: fișierul nu este un backup valid (JSON stricat).");
       return;
     }
-    var keys = pickRestorable(data);
-    if (keys.length === 0) {
-      alert("Fișier invalid: nu conține date Livada.");
-      return;
-    }
-    if (
-      !confirm(
-        "Restaurez " +
-          keys.length +
-          " elemente (pomi, jurnal, stoc, setări…)? Datele curente cu același nume vor fi suprascrise.",
-      )
+    applyRestore(data, "fișier");
+  };
+  reader.readAsText(file);
+  input.value = "";
+}
+// Aplica un backup (din fisier sau din copiile automate). Inainte, starea curenta se pune in
+// slotul „inainte de restaurare” al copiilor automate — o restaurare gresita se poate anula.
+function applyRestore(data, sursa) {
+  var keys = pickRestorable(data);
+  if (keys.length === 0) {
+    alert("Backup invalid: nu conține date Livada.");
+    return;
+  }
+  if (
+    !confirm(
+      "Restaurez " +
+        keys.length +
+        " elemente (pomi, jurnal, stoc, setări…) din " +
+        sursa +
+        "? Datele curente cu același nume vor fi suprascrise (starea de acum rămâne în „Copii automate”).",
     )
-      return;
+  )
+    return;
+  saveAutoBackup(AUTO_BACKUP_PRE_RESTORE).then(function () {
     var failed = [];
     keys.forEach(function (k) {
       try {
@@ -6642,10 +6920,213 @@ function restoreData(input) {
         : "Restaurare completă! " + keys.length + " elemente restaurate.",
     );
     location.reload();
-  };
-  reader.readAsText(file);
-  input.value = "";
+  });
 }
+
+// ====== V3-E8: COPII AUTOMATE ZILNICE (IndexedDB) ======
+// O copie pe zi a acelorasi chei ca backup-ul manual (collectBackup), ultimele 7 zile; copia zilei
+// curente se actualizeaza la pornire si cand aplicatia trece in fundal (cel mult o data la 10 min).
+// Protejeaza de greseli (stergeri, o sincronizare sau o restaurare gresita), NU de stergerea datelor
+// site-ului din browser (IndexedDB dispare odata cu localStorage) → backup-ul in fisier ramane.
+// AUTO-BACKUP:start
+var AUTO_BACKUP_KEEP = 7;
+var AUTO_BACKUP_PRE_RESTORE = "inainte-de-restaurare";
+// Cheile de sters: zilele (YYYY-MM-DD) mai vechi decat ultimele `keep`; slotul pre-restaurare ramane.
+function autoBackupToDelete(keys, keep) {
+  var days = keys
+    .filter(function (k) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(k);
+    })
+    .sort()
+    .reverse();
+  return days.slice(keep);
+}
+// Rezumat afisat in lista: cate interventii, pomi, cheltuieli (valori stricate → 0)
+function autoBackupSummary(data) {
+  function count(k) {
+    try {
+      var v = JSON.parse((data && data[k]) || "[]");
+      return Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  return {
+    jurnal: count("livada-jurnal"),
+    pomi: count("livada-trees"),
+    costuri: count("livada-costs"),
+    chei: data && typeof data === "object" ? Object.keys(data).length : 0,
+  };
+}
+// AUTO-BACKUP:end
+var _backupDb = null;
+function openBackupIDB() {
+  return new Promise(function (resolve, reject) {
+    if (_backupDb) return resolve(_backupDb);
+    if (!window.indexedDB) return reject(new Error("IndexedDB indisponibil"));
+    var req = indexedDB.open("livada-backup", 1);
+    req.onupgradeneeded = function (e) {
+      var db = e.target.result;
+      if (!db.objectStoreNames.contains("snapshots")) {
+        db.createObjectStore("snapshots", { keyPath: "key" });
+      }
+    };
+    req.onsuccess = function () {
+      _backupDb = req.result;
+      resolve(_backupDb);
+    };
+    req.onerror = function () {
+      reject(req.error);
+    };
+  });
+}
+function _backupTx(mode, fn) {
+  return openBackupIDB().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("snapshots", mode);
+      var out = fn(tx.objectStore("snapshots"));
+      tx.oncomplete = function () {
+        resolve(out && "result" in out ? out.result : undefined);
+      };
+      tx.onerror = function () {
+        reject(tx.error);
+      };
+    });
+  });
+}
+// Salveaza starea curenta sub `key` (implicit ziua de azi) si sterge zilele vechi. Nu arunca.
+function saveAutoBackup(key) {
+  var k = key || todayLocal();
+  var data = collectBackup(localStorage);
+  if (!Object.keys(data).length) return Promise.resolve(false);
+  return _backupTx("readwrite", function (store) {
+    store.put({ key: k, savedAt: Date.now(), data: data });
+  })
+    .then(function () {
+      return _backupTx("readonly", function (store) {
+        return store.getAllKeys();
+      });
+    })
+    .then(function (keys) {
+      var del = autoBackupToDelete(keys || [], AUTO_BACKUP_KEEP);
+      if (!del.length) return true;
+      return _backupTx("readwrite", function (store) {
+        del.forEach(function (d) {
+          store.delete(d);
+        });
+      }).then(function () {
+        return true;
+      });
+    })
+    .catch(function (e) {
+      livadaLog("Backup", "copie-automata", "FAIL", e && e.message);
+      return false;
+    });
+}
+var _autoBackupAt = 0;
+function maybeAutoBackup() {
+  if (Date.now() - _autoBackupAt < 10 * 60 * 1000) return;
+  _autoBackupAt = Date.now();
+  saveAutoBackup();
+}
+function listAutoBackups() {
+  return _backupTx("readonly", function (store) {
+    return store.getAll();
+  }).then(function (rows) {
+    return (rows || []).sort(function (a, b) {
+      return b.savedAt - a.savedAt;
+    });
+  });
+}
+function showAutoBackups() {
+  var el = document.getElementById("autoBackupList");
+  if (!el) return;
+  if (el.dataset.open === "1") {
+    el.dataset.open = "";
+    el.innerHTML = "";
+    return;
+  }
+  el.dataset.open = "1";
+  el.innerHTML = '<p style="color:var(--text-dim);">Se încarcă…</p>';
+  // fara salvare aici: cine deschide lista vrea de obicei sa repare o greseala — copia de azi nu
+  // trebuie suprascrisa chiar atunci cu starea gresita
+  listAutoBackups()
+    .then(function (rows) {
+      if (!rows.length) {
+        el.innerHTML = '<p style="color:var(--text-dim);">Nicio copie automată încă.</p>';
+        return;
+      }
+      el.innerHTML =
+        '<p style="color:var(--text-dim);font-size:0.85rem;margin:0 0 8px;">Copii automate pe acest telefon (ultimele ' +
+        AUTO_BACKUP_KEEP +
+        " zile). Dacă ștergi datele browserului dispar și ele — pentru siguranță păstrează și „Backup date” în fișier.</p>" +
+        rows
+          .map(function (r) {
+            var s = autoBackupSummary(r.data);
+            var d = new Date(r.savedAt);
+            var label =
+              r.key === AUTO_BACKUP_PRE_RESTORE
+                ? "Înainte de ultima restaurare"
+                : r.key === todayLocal()
+                  ? "Azi"
+                  : r.key.split("-").reverse().join(".");
+            return (
+              '<div class="auto-backup-row"><div><strong>' +
+              escapeHtml(label) +
+              "</strong> · " +
+              String(d.getHours()).padStart(2, "0") +
+              ":" +
+              String(d.getMinutes()).padStart(2, "0") +
+              '<br><span style="color:var(--text-dim);font-size:0.85rem;">' +
+              s.jurnal +
+              " intervenții · " +
+              s.pomi +
+              " pomi · " +
+              s.costuri +
+              ' cheltuieli</span></div><div class="auto-backup-btns">' +
+              '<button class="btn btn-secondary" onclick="downloadAutoBackup(\'' +
+              escapeHtml(r.key) +
+              "')\">Descarcă</button>" +
+              '<button class="btn btn-primary" onclick="restoreAutoBackup(\'' +
+              escapeHtml(r.key) +
+              "')\">Restaurează</button></div></div>"
+            );
+          })
+          .join("");
+    })
+    .catch(function () {
+      el.innerHTML = '<p style="color:var(--text-dim);">Copiile automate nu sunt disponibile în acest browser.</p>';
+    });
+}
+function _getAutoBackup(key) {
+  return _backupTx("readonly", function (store) {
+    return store.get(key);
+  });
+}
+function restoreAutoBackup(key) {
+  _getAutoBackup(key).then(function (row) {
+    if (!row) return showToast("Copia nu mai există.");
+    applyRestore(row.data, "copia automată " + (key === AUTO_BACKUP_PRE_RESTORE ? "de dinainte de restaurare" : key));
+  });
+}
+function downloadAutoBackup(key) {
+  _getAutoBackup(key).then(function (row) {
+    if (!row) return;
+    var blob = new Blob([JSON.stringify(row.data, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "livada-backup-" + key + ".json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+}
+(function initAutoBackup() {
+  if (!window.indexedDB) return;
+  setTimeout(maybeAutoBackup, 5000);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") maybeAutoBackup();
+  });
+})();
 
 // ====== CHECKLIST PRE-STROPIRE (B5) ======
 function openChecklist() {
